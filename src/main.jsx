@@ -8,20 +8,29 @@ import appRoutes from "./routes/appRoutes";
 import MainLayout from "./layout/MainLayout";
 import { store } from "./store";
 
+import ProtectedRoute from "./routes/ProtectedRoute";
+import Login from "./pages/Login/Login";
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <Provider store={store}>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<MainLayout />}>
-            {appRoutes.map(({ path, element }) => (
-              <Route
-                key={path}
-                index={path === "/"}
-                path={path}
-                element={element}
-              />
-            ))}
+          {/* Public routes */}
+          <Route path="/login" element={<Login />} />
+
+          {/* Protected routes */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/" element={<MainLayout />}>
+              {appRoutes.map(({ path, element }) => (
+                <Route
+                  key={path}
+                  index={path === "/"}
+                  path={path}
+                  element={element}
+                />
+              ))}
+            </Route>
           </Route>
         </Routes>
       </BrowserRouter>
