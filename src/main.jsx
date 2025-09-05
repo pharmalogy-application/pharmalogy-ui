@@ -10,6 +10,7 @@ import { store } from "./store";
 
 import ProtectedRoute from "./routes/ProtectedRoute";
 import Login from "./pages/Login/Login";
+import { Signup } from "./pages";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
@@ -18,6 +19,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>
