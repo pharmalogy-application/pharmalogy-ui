@@ -1,4 +1,12 @@
-import { Dashboard, Products, Billing, Users, Settings } from "../pages";
+import { HiShoppingBag } from "react-icons/hi";
+import {
+  Dashboard,
+  Products,
+  Billing,
+  Users,
+  Settings,
+  AllPurchases,
+} from "../pages";
 import {
   HiHome,
   HiInformationCircle,
@@ -10,10 +18,16 @@ import {
 const appRoutes = [
   { path: "/", label: "Dashboard", icon: HiHome, element: <Dashboard /> },
   {
-    path: "/products",
-    label: "Products",
+    path: "/inventory",
+    label: "Inventory",
     icon: HiInformationCircle,
     element: <Products />,
+  },
+  {
+    path: "/purchases",
+    label: "Purchases",
+    icon: HiShoppingBag,
+    element: <AllPurchases />,
   },
   {
     path: "/billing",
