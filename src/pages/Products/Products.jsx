@@ -19,7 +19,7 @@ const Products = () => {
       const { data } = await axios.get(`${API_BASE}/products?name=${name}`, {
         withCredentials: true,
       });
-      setProducts(data.products);
+      setProducts(data.data);
     } catch (err) {
       console.error("Failed to fetch products:", err);
     }

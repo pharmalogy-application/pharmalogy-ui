@@ -1,12 +1,5 @@
 import { HiShoppingBag } from "react-icons/hi";
-import {
-  Dashboard,
-  Products,
-  Billing,
-  Users,
-  Settings,
-  AllPurchases,
-} from "../pages";
+import { Dashboard, Products, Users, Settings, AllPurchases } from "../pages";
 import {
   HiHome,
   HiInformationCircle,
@@ -14,6 +7,7 @@ import {
   HiUsers,
   HiCog6Tooth,
 } from "react-icons/hi2";
+import AllBills from "../pages/Billing";
 
 const appRoutes = [
   { path: "/", label: "Dashboard", icon: HiHome, element: <Dashboard /> },
@@ -33,7 +27,7 @@ const appRoutes = [
     path: "/billing",
     label: "Billing",
     icon: HiCreditCard,
-    element: <Billing />,
+    element: <AllBills />,
   },
   { path: "/users", label: "Users", icon: HiUsers, element: <Users /> },
   {
