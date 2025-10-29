@@ -38,7 +38,7 @@ const Login = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#c084fc] via-purple-200 to-white">
+    <div className="flex min-h-screen items-center justify-center bg-brand-500 text-white">
       <div className="w-full max-w-md bg-white/80 backdrop-blur-md rounded-2xl shadow-2xl p-10">
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
@@ -86,7 +86,7 @@ const Login = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-lg bg-gradient-to-r from-purple-500 to-purple-600 text-white font-semibold shadow-md hover:scale-[1.02] transition disabled:opacity-50"
+            className="w-full py-3 rounded-lg bg-brand-500 text-white font-semibold shadow-md hover:scale-[1.02] transition disabled:opacity-50"
           >
             {loading ? "Logging in..." : "Login"}
           </button>

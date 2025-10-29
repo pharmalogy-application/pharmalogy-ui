@@ -225,7 +225,7 @@ const Dashboard = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-extrabold bg-gradient-to-r from-purple-700 to-purple-500 bg-clip-text text-transparent">
+          <h2 className="text-2xl font-extrabold bg-brand-500 bg-clip-text text-transparent">
             Welcome back
           </h2>
           <p className="text-gray-500">

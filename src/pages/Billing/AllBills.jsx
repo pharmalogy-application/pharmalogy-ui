@@ -1,14 +1,18 @@
-// src/pages/AllBills.jsx
 import axios from "axios";
-import { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   BiChevronDown,
   BiChevronRight,
   BiSearch,
   BiPrinter,
+  BiEdit,
+  BiSave,
+  BiX,
+  BiChevronLeft,
+  BiChevronRight as BiChevronNext,
 } from "react-icons/bi";
+import { useNavigate } from "react-router-dom";
 import { Loader } from "../../components";
-import CreateBillModal from "./CreateBillModal";
 
 const API_BASE = "/api";
 
@@ -18,38 +22,184 @@ const AllBills = () => {
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState({});
   const [selectedBill, setSelectedBill] = useState(null);
+  const [editBillId, setEditBillId] = useState(null);
+  const [editData, setEditData] = useState({});
 
-  const [showCreate, setShowCreate] = useState(false);
+  // Pagination
+  const [page, setPage] = useState(1);
+  const [limit] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
 
-  // debounce search
+  const navigate = useNavigate();
+
+  /* ---------------- Fetch Bills ---------------- */
+  const fetchBills = useCallback(
+    async (pageToFetch = 1, searchTerm = "") => {
+      try {
+        setLoading(true);
+        const { data } = await axios.get(`${API_BASE}/bills`, {
+          params: { search: searchTerm, page: pageToFetch, limit },
+          withCredentials: true,
+        });
+        setBills(data.bills || []);
+        setPage(data.page || 1);
+        setTotalPages(data.totalPages || 1);
+      } catch (err) {
+        console.error("Failed to fetch bills:", err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [limit]
+  );
+
+  // Initial load
   useEffect(() => {
-    const delay = setTimeout(() => {
-      fetchBills(search);
-    }, 500);
-    return () => clearTimeout(delay);
-  }, [search]);
-
-  const fetchBills = useCallback(async (searchTerm = "") => {
-    try {
-      setLoading(true);
-      const { data } = await axios.get(
-        `${API_BASE}/bills?search=${encodeURIComponent(searchTerm)}`,
-        { withCredentials: true }
-      );
-      setBills(data.bills || []);
-    } catch (err) {
-      console.error("Failed to fetch bills:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchBills();
+    fetchBills(1, "");
   }, [fetchBills]);
+
+  // Debounced search
+  useEffect(() => {
+    const delay = setTimeout(() => fetchBills(1, search), 500);
+    return () => clearTimeout(delay);
+  }, [search, fetchBills]);
 
   const toggleExpand = (id) =>
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  /* ---------------- Pagination Controls ---------------- */
+  const goToPage = (p) => {
+    if (p >= 1 && p <= totalPages && p !== page) fetchBills(p, search);
+  };
+
+  const renderPagination = () => {
+    if (totalPages <= 1) return null;
+
+    const pagesToShow = [];
+    const maxVisible = 5;
+    let start = Math.max(1, page - Math.floor(maxVisible / 2));
+    let end = Math.min(totalPages, start + maxVisible - 1);
+    if (end - start < maxVisible - 1) start = Math.max(1, end - maxVisible + 1);
+
+    for (let i = start; i <= end; i++) pagesToShow.push(i);
+
+    return (
+      <div className="flex justify-center items-center mt-6 gap-1">
+        <button
+          onClick={() => goToPage(page - 1)}
+          disabled={page === 1}
+          className={`p-2 rounded ${
+            page === 1
+              ? "text-gray-400 cursor-not-allowed"
+              : "text-brand-700 hover:bg-brand-100"
+          }`}
+        >
+          <BiChevronLeft size={20} />
+        </button>
+
+        {pagesToShow.map((p) => (
+          <button
+            key={p}
+            onClick={() => goToPage(p)}
+            className={`px-3 py-1.5 rounded font-medium transition-all ${
+              p === page
+                ? "bg-brand-600 text-white"
+                : "text-gray-700 hover:bg-brand-100"
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          onClick={() => goToPage(page + 1)}
+          disabled={page === totalPages}
+          className={`p-2 rounded ${
+            page === totalPages
+              ? "text-gray-400 cursor-not-allowed"
+              : "text-brand-700 hover:bg-brand-100"
+          }`}
+        >
+          <BiChevronNext size={20} />
+        </button>
+      </div>
+    );
+  };
+
+  /* ------------------- Edit Handlers ------------------- */
+  const handleEdit = (bill) => {
+    setEditBillId(bill._id);
+    setEditData({
+      ...bill,
+      products: bill.products?.map((p) => ({
+        ...p,
+        name:
+          p.name ||
+          p.product?.name ||
+          (p.productId?.includes("MASTER-")
+            ? p.productId.replace("MASTER-", "")
+            : ""),
+        price: p.price || p.unitPrice || p.product?.price || 0,
+        quantitySold: p.quantitySold || 1,
+        gst: p.gst || p.product?.gst || 0,
+        discount: p.discount || 0,
+        batchNumber: p.product?.batchNumber || p.batchNumber || "",
+        expiryDate: p.product?.expiryDate || p.expiryDate || "",
+      })),
+    });
+    setExpanded((prev) => ({ ...prev, [bill._id]: true }));
+  };
+
+  const cancelEdit = () => {
+    setEditBillId(null);
+    setEditData({});
+  };
+
+  const updateProductField = (index, field, value) => {
+    setEditData((prev) => {
+      const updated = [...prev.products];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, products: updated };
+    });
+  };
+
+  const saveBillChanges = async () => {
+    try {
+      const bill = editData;
+      const payload = {
+        prescribingDoctor: bill.prescribingDoctor,
+        paymentMode: bill.paymentMode,
+        totalAmount: bill.products.reduce(
+          (sum, p) =>
+            sum +
+            (p.price || 0) *
+              (p.quantitySold || 1) *
+              (1 - (p.discount || 0) / 100),
+          0
+        ),
+        products: bill.products.map((p) => ({
+          name: p.name,
+          quantitySold: Number(p.quantitySold),
+          price: Number(p.price),
+          discount: Number(p.discount),
+          gst: Number(p.gst),
+          batchNumber: p.batchNumber,
+          expiryDate: p.expiryDate,
+        })),
+      };
+
+      await axios.put(`${API_BASE}/bills/${bill._id}`, payload, {
+        withCredentials: true,
+      });
+
+      alert("✅ Bill updated successfully!");
+      cancelEdit();
+      fetchBills(page, search);
+    } catch (err) {
+      console.error("Failed to update bill:", err);
+      alert(err?.response?.data?.message || "Update failed");
+    }
+  };
 
   return (
     <div>
@@ -69,7 +219,7 @@ const AllBills = () => {
           </div>
         </div>
         <button
-          onClick={() => setShowCreate(true)}
+          onClick={() => navigate("/billing")}
           className="px-4 py-2 rounded-lg bg-brand-600 text-white hover:bg-brand-700 shadow"
         >
           + Create Bill
@@ -78,169 +228,312 @@ const AllBills = () => {
 
       {/* Loader or Table */}
       {loading ? (
-        <div className="mt-6">
+        <div className="mt-6 flex justify-center items-center h-64">
           <Loader />
         </div>
       ) : (
-        <div className="overflow-x-auto mt-6 w-full">
-          <table className="w-full border-collapse table-auto">
-            <thead className="bg-brand-100">
-              <tr>
-                <th className="p-3 w-10"></th>
-                <th className="p-3 text-left">Customer</th>
-                <th className="p-3 text-left">Doctor</th>
-                <th className="p-3 text-left">Payment Mode</th>
-                <th className="p-3 text-left">Bill Type</th>
-                <th className="p-3 text-left">Created</th>
-                <th className="p-3 text-left">Total Amount</th>
-                <th className="p-3 text-left">Bill</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bills.map((bill) => (
-                <>
-                  <tr
-                    key={bill._id}
-                    className="border-b hover:bg-gray-50 cursor-pointer"
-                    onClick={() => toggleExpand(bill._id)}
-                  >
-                    <td className="p-3 w-10">
-                      {expanded[bill._id] ? (
-                        <BiChevronDown className="size-5" />
-                      ) : (
-                        <BiChevronRight className="size-5" />
-                      )}
-                    </td>
-                    <td className="p-3">{bill.customer?.name || "-"}</td>
-                    <td className="p-3">{bill.prescribingDoctor || "-"}</td>
-                    <td className="p-3">{bill.paymentMode || "-"}</td>
-                    <td className="p-3">
-                      <span className="px-2 py-1 text-xs font-medium rounded bg-brand-50 text-brand-700">
-                        {bill.billType || "-"}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      {bill.createdAt
-                        ? new Date(bill.createdAt).toLocaleString()
-                        : "-"}
-                    </td>
-                    <td className="p-3 font-semibold">
-                      ₹{Number(bill.totalAmount || 0).toFixed(2)}
-                    </td>
-                    <td className="p-3">
-                      {bill.billFileUrl ? (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedBill(bill);
-                          }}
-                          className="px-3 py-1 bg-brand-600 text-white rounded hover:bg-brand-700 text-sm"
+        <>
+          <div className="overflow-x-auto mt-6 w-full">
+            <table className="w-full border-collapse table-auto">
+              <thead className="bg-brand-100">
+                <tr>
+                  <th className="p-3 w-10"></th>
+                  <th className="p-3 text-left">Customer</th>
+                  <th className="p-3 text-left">Doctor</th>
+                  <th className="p-3 text-left">Payment Mode</th>
+                  <th className="p-3 text-left">Created</th>
+                  <th className="p-3 text-left">Total</th>
+                  <th className="p-3 text-left">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bills.length > 0 ? (
+                  bills.map((bill) => {
+                    const isEditing = editBillId === bill._id;
+                    const data = isEditing ? editData : bill;
+
+                    return (
+                      <React.Fragment key={bill._id}>
+                        <tr
+                          className={`border-b hover:bg-gray-50 cursor-pointer transition-all duration-150 ${
+                            expanded[bill._id] ? "bg-brand-50" : ""
+                          }`}
+                          onClick={() => toggleExpand(bill._id)}
                         >
-                          View Bill
-                        </button>
-                      ) : (
-                        <span className="text-gray-400 text-sm">N/A</span>
-                      )}
+                          <td className="p-3 w-10">
+                            {expanded[bill._id] ? (
+                              <BiChevronDown className="size-5" />
+                            ) : (
+                              <BiChevronRight className="size-5" />
+                            )}
+                          </td>
+                          <td className="p-3">{bill.customer?.name || "-"}</td>
+                          <td className="p-3">
+                            {bill.prescribingDoctor || "-"}
+                          </td>
+                          <td className="p-3">{bill.paymentMode || "-"}</td>
+                          <td className="p-3">
+                            {bill.createdAt
+                              ? new Date(bill.createdAt).toLocaleString()
+                              : "-"}
+                          </td>
+                          <td className="p-3 font-semibold">
+                            ₹{Number(bill.totalAmount || 0).toFixed(2)}
+                          </td>
+                          <td className="p-3 flex gap-2">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleEdit(bill);
+                              }}
+                              className="px-2 py-1 text-sm bg-blue-100 text-blue-600 rounded hover:bg-blue-200 flex items-center gap-1"
+                            >
+                              <BiEdit /> Edit
+                            </button>
+                            {bill.billFileUrl && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedBill(bill);
+                                }}
+                                className="px-2 py-1 text-sm bg-brand-600 text-white rounded hover:bg-brand-700 flex items-center gap-1"
+                              >
+                                <BiPrinter /> View
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+
+                        {expanded[bill._id] && (
+                          <>
+                            <tr>
+                              <td
+                                colSpan="7"
+                                className="bg-gray-50 border border-t-0 rounded-b-lg shadow-inner p-4"
+                              >
+                                <div className="overflow-x-auto rounded-lg border border-brand-100 bg-white shadow-sm">
+                                  <table className="min-w-full border-collapse">
+                                    <thead className="bg-brand-100 text-gray-700 text-sm">
+                                      <tr>
+                                        <th className="p-2 text-left">
+                                          Product
+                                        </th>
+                                        <th className="p-2 text-left">Qty</th>
+                                        <th className="p-2 text-left">Price</th>
+                                        <th className="p-2 text-left">Disc%</th>
+                                        <th className="p-2 text-left">GST%</th>
+                                        <th className="p-2 text-left">Batch</th>
+                                        <th className="p-2 text-left">
+                                          Expiry
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {(data.products || []).map((p, i) => (
+                                        <tr
+                                          key={i}
+                                          className="border-b text-sm hover:bg-gray-50"
+                                        >
+                                          {isEditing ? (
+                                            <>
+                                              <td className="p-2">
+                                                <input
+                                                  className="border rounded p-1 w-full"
+                                                  value={p.name || ""}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "name",
+                                                      e.target.value
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2 w-20">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={p.quantitySold}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "quantitySold",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2 w-24">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={p.price}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "price",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2 w-20">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={p.discount}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "discount",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2 w-20">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={p.gst}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "gst",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2">
+                                                <input
+                                                  className="border rounded p-1 w-full"
+                                                  value={p.batchNumber}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "batchNumber",
+                                                      e.target.value
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2">
+                                                <input
+                                                  type="date"
+                                                  className="border rounded p-1 w-full"
+                                                  value={
+                                                    p.expiryDate
+                                                      ? p.expiryDate.split(
+                                                          "T"
+                                                        )[0]
+                                                      : ""
+                                                  }
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "expiryDate",
+                                                      e.target.value
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <td className="p-2">
+                                                {p.name ||
+                                                  p.product?.name ||
+                                                  "-"}
+                                              </td>
+                                              <td className="p-2">
+                                                {p.quantitySold}
+                                              </td>
+                                              <td className="p-2">
+                                                ₹
+                                                {p.price ??
+                                                  p.unitPrice ??
+                                                  p.product?.price ??
+                                                  0}
+                                              </td>
+                                              <td className="p-2">
+                                                {p.discount ??
+                                                  p.product?.discount ??
+                                                  0}
+                                                %
+                                              </td>
+                                              <td className="p-2">
+                                                {p.gst ?? p.product?.gst ?? 0}%
+                                              </td>
+                                              <td className="p-2">
+                                                {p.batchNumber ??
+                                                  p.product?.batchNumber ??
+                                                  "-"}
+                                              </td>
+                                              <td className="p-2">
+                                                {p.expiryDate ||
+                                                p.product?.expiryDate
+                                                  ? new Date(
+                                                      p.expiryDate ||
+                                                        p.product?.expiryDate
+                                                    ).toLocaleDateString()
+                                                  : "-"}
+                                              </td>
+                                            </>
+                                          )}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+
+                                {isEditing && (
+                                  <div className="flex justify-end gap-3 mt-4">
+                                    <button
+                                      onClick={cancelEdit}
+                                      className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300 flex items-center gap-1"
+                                    >
+                                      <BiX /> Cancel
+                                    </button>
+                                    <button
+                                      onClick={saveBillChanges}
+                                      className="px-4 py-2 bg-brand-600 text-white rounded hover:bg-brand-700 flex items-center gap-1"
+                                    >
+                                      <BiSave /> Save Changes
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+
+                            {/* Separation gap */}
+                            <tr>
+                              <td colSpan="7">
+                                <div className="h-4 bg-transparent"></div>
+                              </td>
+                            </tr>
+                          </>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan="7" className="p-6 text-center text-gray-500">
+                      No bills found.
                     </td>
                   </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
 
-                  {expanded[bill._id] && (
-                    <tr>
-                      <td colSpan="8" className="bg-gray-50 p-4">
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full border table-auto">
-                            <thead className="bg-gray-100">
-                              <tr>
-                                <th className="p-2 text-left">Product</th>
-                                <th className="p-2 text-left">Batch No</th>
-                                <th className="p-2 text-left">Qty Sold</th>
-                                <th className="p-2 text-left">Unit Price</th>
-                                <th className="p-2 text-left">Total</th>
-                                <th className="p-2 text-left">GST %</th>
-                                <th className="p-2 text-left">Expiry</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {bill.products?.map((p, idx) => (
-                                <tr key={idx} className="border-b">
-                                  <td className="p-2">
-                                    {p.product?.name}{" "}
-                                    {p.custom && (
-                                      <span className="ml-1 text-xs text-gray-500">
-                                        (Custom)
-                                      </span>
-                                    )}
-                                    {p.fromMaster && (
-                                      <span className="ml-1 text-xs text-blue-500">
-                                        (Master)
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="p-2">
-                                    {p.product?.batchNumber || "-"}
-                                  </td>
-                                  <td className="p-2">{p.quantitySold}</td>
-                                  <td className="p-2">₹{p.unitPrice}</td>
-                                  <td className="p-2 font-medium">
-                                    ₹{p.totalPrice}
-                                  </td>
-                                  <td className="p-2">
-                                    {p.product?.gstPercentage || 0}%
-                                  </td>
-                                  <td className="p-2">
-                                    {p.product?.expiryDate
-                                      ? new Date(
-                                          p.product.expiryDate
-                                        ).toLocaleDateString()
-                                      : "-"}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-
-                          {/* warnings */}
-                          {bill.warnings?.length > 0 && (
-                            <div className="mt-3 bg-yellow-50 border border-yellow-200 text-yellow-800 p-3 rounded">
-                              <p className="font-medium mb-1">Warnings:</p>
-                              <ul className="list-disc pl-5 text-sm space-y-1">
-                                {bill.warnings.map((w, i) => (
-                                  <li key={i}>{w}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </>
-              ))}
-
-              {bills.length === 0 && (
-                <tr>
-                  <td colSpan="8" className="p-6 text-center text-gray-500">
-                    No bills found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+          {/* Pagination */}
+          {renderPagination()}
+        </>
       )}
 
-      {/* creation modal */}
-      {showCreate && (
-        <CreateBillModal
-          onClose={() => setShowCreate(false)}
-          onBillCreated={() => {
-            setShowCreate(false);
-            fetchBills();
-          }}
-        />
-      )}
-
-      {/* Bill PDF Modal */}
+      {/* PDF Viewer */}
       {selectedBill && (
         <BillViewerModal
           bill={selectedBill}

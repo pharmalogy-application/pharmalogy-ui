@@ -88,7 +88,7 @@ const Signup = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#c084fc] via-purple-200 to-white">
+    <div className="flex min-h-screen items-center justify-center bg-brand-300">
       <div className="w-full max-w-md bg-white/80 backdrop-blur-md rounded-2xl shadow-2xl p-10">
         <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">
           Create your <span className="text-purple-600">Pharmalogy</span>{" "}
@@ -155,7 +155,7 @@ const Signup = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-lg bg-gradient-to-r from-purple-500 to-purple-600 text-white font-semibold hover:scale-[1.02] transition disabled:opacity-50"
+              className="w-full py-3 rounded-lg bg-brand-300 text-white font-semibold hover:scale-[1.02] transition disabled:opacity-50"
             >
               {loading ? "Registering..." : "Register"}
             </button>
@@ -188,7 +188,7 @@ const Signup = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-lg bg-gradient-to-r from-purple-500 to-purple-600 text-white font-semibold hover:scale-[1.02] transition disabled:opacity-50"
+              className="w-full py-3 rounded-lg bg-brand-300 text-white font-semibold hover:scale-[1.02] transition disabled:opacity-50"
             >
               {loading ? "Verifying..." : "Verify OTP"}
             </button>

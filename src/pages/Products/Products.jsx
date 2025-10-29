@@ -2,50 +2,126 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import AddProductForm from "./components/AddProductForm";
 import AllProducts from "./components/AllProducts";
-import { BiSearch } from "react-icons/bi";
+import { BiSearch, BiChevronLeft, BiChevronRight } from "react-icons/bi";
+import { Loader } from "../../components";
 
 const API_BASE = "/api";
 
 const Products = () => {
   const [products, setProducts] = useState([]);
   const [showModal, setShowModal] = useState(false);
-  const [searchParams, setSearchParams] = useState({
-    name: "",
-    category: "",
-  });
+  const [searchParams, setSearchParams] = useState({ name: "" });
 
-  const fetchProducts = async (name = "") => {
+  // Pagination
+  const [page, setPage] = useState(1);
+  const [limit] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(false);
+
+  /* ---------------- Fetch Products ---------------- */
+  const fetchProducts = async (pageToFetch = 1) => {
     try {
-      const { data } = await axios.get(`${API_BASE}/products?name=${name}`, {
+      setLoading(true);
+      const { data } = await axios.get(`${API_BASE}/products`, {
+        params: {
+          name: searchParams.name,
+          page: pageToFetch,
+          limit,
+        },
         withCredentials: true,
       });
-      setProducts(data.data);
+      setProducts(data.data || []);
+      setPage(data.page);
+      setTotalPages(data.totalPages || 1);
     } catch (err) {
       console.error("Failed to fetch products:", err);
+    } finally {
+      setLoading(false);
     }
   };
 
-  // 🔎 Debounced search
-  useEffect(() => {
-    if (searchParams.name.length < 3 && searchParams.name.length !== 0) return;
-
-    const delayDebounce = setTimeout(() => {
-      fetchProducts(searchParams.name);
-    }, 500); // wait 500ms after typing stops
-
-    return () => clearTimeout(delayDebounce);
-  }, [searchParams.name]);
-
   // Initial load
   useEffect(() => {
-    fetchProducts();
+    fetchProducts(1);
   }, []);
 
+  // Debounced search
+  useEffect(() => {
+    const delay = setTimeout(() => {
+      fetchProducts(1);
+    }, 500);
+    return () => clearTimeout(delay);
+  }, [searchParams.name]);
+
   const handleProductAdded = (newProduct) =>
-    setProducts((prev) => [...prev, newProduct]);
+    setProducts((prev) => [newProduct, ...prev]);
+
+  /* ---------------- Pagination Controls ---------------- */
+  const goToPage = (p) => {
+    if (p >= 1 && p <= totalPages && p !== page) fetchProducts(p);
+  };
+
+  const renderPagination = () => {
+    if (totalPages <= 1) return null;
+
+    const pagesToShow = [];
+    const maxVisible = 5;
+    let start = Math.max(1, page - Math.floor(maxVisible / 2));
+    let end = Math.min(totalPages, start + maxVisible - 1);
+    if (end - start < maxVisible - 1) {
+      start = Math.max(1, end - maxVisible + 1);
+    }
+
+    for (let i = start; i <= end; i++) {
+      pagesToShow.push(i);
+    }
+
+    return (
+      <div className="flex justify-center items-center mt-6 gap-1">
+        <button
+          onClick={() => goToPage(page - 1)}
+          disabled={page === 1}
+          className={`p-2 rounded ${
+            page === 1
+              ? "text-gray-400 cursor-not-allowed"
+              : "text-brand-700 hover:bg-brand-100"
+          }`}
+        >
+          <BiChevronLeft size={20} />
+        </button>
+
+        {pagesToShow.map((p) => (
+          <button
+            key={p}
+            onClick={() => goToPage(p)}
+            className={`px-3 py-1.5 rounded font-medium transition-all ${
+              p === page
+                ? "bg-brand-600 text-white"
+                : "text-gray-700 hover:bg-brand-100"
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          onClick={() => goToPage(page + 1)}
+          disabled={page === totalPages}
+          className={`p-2 rounded ${
+            page === totalPages
+              ? "text-gray-400 cursor-not-allowed"
+              : "text-brand-700 hover:bg-brand-100"
+          }`}
+        >
+          <BiChevronRight size={20} />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div>
+      {/* Header */}
       <div className="flex justify-between items-center">
         <div>
           <span className="text-2xl font-semibold text-brand-700">
@@ -64,6 +140,7 @@ const Products = () => {
             <BiSearch className="size-5 text-gray-500" />
           </div>
         </div>
+
         <button
           onClick={() => setShowModal(true)}
           className="px-4 py-2 rounded-lg bg-brand-600 text-white hover:bg-brand-700 shadow"
@@ -72,8 +149,19 @@ const Products = () => {
         </button>
       </div>
 
-      <AllProducts products={products} />
+      {/* Loader or Table */}
+      {loading ? (
+        <div className="flex justify-center items-center h-64">
+          <Loader />
+        </div>
+      ) : (
+        <>
+          <AllProducts products={products} />
+          {renderPagination()}
+        </>
+      )}
 
+      {/* Add Product Modal */}
       {showModal && (
         <AddProductForm
           onClose={() => setShowModal(false)}
