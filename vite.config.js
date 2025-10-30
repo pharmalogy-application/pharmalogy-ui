@@ -11,7 +11,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": {
-        target: dev,
+        target: local,
         changeOrigin: true,
         secure: false,
       },

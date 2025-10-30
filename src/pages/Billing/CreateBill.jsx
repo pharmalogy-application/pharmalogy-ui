@@ -231,7 +231,7 @@ export default function CreateBill() {
       price:
         type === "stock" ? p.price : p.price || parseFloat(p["price(₹)"]) || 0,
       quantitySold: 1,
-      discount: 0,
+      discount: p.discountPercentage || 0,
       gst: p.gstPercentage || 0,
       totalAmount:
         (type === "stock" ? p.price : p.price || parseFloat(p["price(₹)"])) ||
@@ -605,6 +605,7 @@ export default function CreateBill() {
                       }
                     />
                   </td>
+                  {console.log(p)}
                   <td className="p-2 w-24">
                     <input
                       type="number"
