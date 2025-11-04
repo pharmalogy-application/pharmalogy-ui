@@ -1,6 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { BiSearch, BiLoaderAlt, BiArrowFromRight } from "react-icons/bi";
+import {
+  BiSearch,
+  BiLoaderAlt,
+  BiArrowFromRight,
+  BiCopy,
+} from "react-icons/bi";
 import { useNavigate } from "react-router-dom";
 
 const API_BASE = "/api";
@@ -119,8 +124,8 @@ const AddPurchasePage = () => {
       retailPrice: Number(p.retailPrice) || Number(p.price) || 0,
       discountPercent: 0,
       scheme: "",
-      cgstPercent: 0,
-      sgstPercent: 0,
+      cgstPercent: 2.5,
+      sgstPercent: 2.5,
       expiryDate: "",
       amount: Number(p.price) || 0,
     };
@@ -143,14 +148,42 @@ const AddPurchasePage = () => {
         retailPrice: 0,
         discountPercent: 0,
         scheme: "",
-        cgstPercent: 0,
-        sgstPercent: 0,
+        cgstPercent: 2.5,
+        sgstPercent: 2.5,
         expiryDate: "",
         amount: 0,
       },
     ]);
     setProductDropdownOpen(false);
     setProductSearch("");
+  };
+
+  const addBlankRow = () => {
+    setProducts((prev) => [
+      ...prev,
+      {
+        name: "",
+        hsnCode: "",
+        manufacturerName: "",
+        batchNo: "",
+        pack: "",
+        qnty: 1,
+        rate: 0,
+        retailPrice: 0,
+        discountPercent: 0,
+        scheme: "",
+        cgstPercent: 2.5,
+        sgstPercent: 2.5,
+        expiryDate: "",
+        amount: 0,
+      },
+    ]);
+  };
+
+  const copyAndAddRow = () => {
+    if (products.length === 0) return addBlankRow();
+    const last = products[products.length - 1];
+    setProducts((prev) => [...prev, { ...last, batchNo: "", expiryDate: "" }]);
   };
 
   const updateProductField = (index, field, value) => {
@@ -255,7 +288,7 @@ const AddPurchasePage = () => {
       </div>
 
       {/* Product Search */}
-      <div className="mb-8 relative" ref={productRef}>
+      <div className="mb-2 relative" ref={productRef}>
         <label className="block text-lg font-medium mb-2">Add Products</label>
         <div className="flex items-center border rounded p-2">
           <BiSearch className="text-gray-500 mr-2" />
@@ -402,6 +435,24 @@ const AddPurchasePage = () => {
           <div className="text-right font-semibold p-3 bg-gray-50">
             Total: ₹{totalAmount.toFixed(2)}
           </div>
+        </div>
+      )}
+
+      {/* Quick Add Buttons - Below Table */}
+      {products.length > 0 && (
+        <div className="flex gap-3 mb-6">
+          <button
+            onClick={addBlankRow}
+            className="px-3 py-1.5 text-sm rounded bg-blue-100 text-blue-700 hover:bg-blue-200"
+          >
+            + Add Blank Row
+          </button>
+          <button
+            onClick={copyAndAddRow}
+            className="flex items-center gap-1 px-3 py-1.5 text-sm rounded bg-green-100 text-green-700 hover:bg-green-200"
+          >
+            <BiCopy size={14} /> Copy & Add Row
+          </button>
         </div>
       )}
 

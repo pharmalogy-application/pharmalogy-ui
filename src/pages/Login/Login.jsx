@@ -10,6 +10,7 @@ const Login = () => {
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -38,23 +39,23 @@ const Login = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-brand-500 text-white">
-      <div className="w-full max-w-md bg-white/80 backdrop-blur-md rounded-2xl shadow-2xl p-10">
+    <div className="flex min-h-screen items-center justify-center bg-brand-500 text-black">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-10 border border-gray-200">
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
           <img
             src={useIconBrand}
             alt="logoBrandFull"
-            className="size-12 mb-3"
+            className="w-12 h-12 mb-3"
           />
-          <h2 className="text-2xl font-bold text-gray-800 tracking-tight">
-            Welcome Back to <span className="text-purple-600">Pharmalogy</span>
+          <h2 className="text-2xl font-bold text-gray-800 tracking-tight text-center">
+            Welcome Back to <span className="text-brand-600">Pharmalogy</span>
           </h2>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-gray-700 block mb-1">
               Email or Username
             </label>
             <input
@@ -62,23 +63,39 @@ const Login = () => {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required
-              className="mt-2 w-full p-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-purple-500 outline-none"
               placeholder="Enter email or username"
+              className="w-full p-3 rounded-lg border border-gray-300 focus:border-brand-500 placeholder:text-gray-400 outline-none"
             />
           </div>
 
           <div>
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-gray-700 block mb-1">
               Password
             </label>
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="mt-2 w-full p-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-purple-500 outline-none"
               placeholder="Enter password"
+              className="w-full p-3 rounded-lg border border-gray-300 focus:border-brand-500 placeholder:text-gray-400 outline-none"
             />
+            {/* Show password toggle */}
+            <div className="flex items-center mt-2">
+              <input
+                id="showPassword"
+                type="checkbox"
+                checked={showPassword}
+                onChange={(e) => setShowPassword(e.target.checked)}
+                className="mr-2 cursor-pointer"
+              />
+              <label
+                htmlFor="showPassword"
+                className="text-sm text-gray-700 cursor-pointer select-none"
+              >
+                Show password
+              </label>
+            </div>
           </div>
 
           {error && <p className="text-sm text-red-600">{error}</p>}
@@ -86,7 +103,7 @@ const Login = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-lg bg-brand-500 text-white font-semibold shadow-md hover:scale-[1.02] transition disabled:opacity-50"
+            className="w-full py-3 rounded-lg bg-brand-500 text-white font-semibold hover:bg-brand-600 transition-all duration-150 disabled:opacity-60"
           >
             {loading ? "Logging in..." : "Login"}
           </button>
@@ -94,7 +111,7 @@ const Login = () => {
 
         <p className="text-center text-sm text-gray-600 mt-6">
           Don’t have an account?{" "}
-          <Link to="/signup" className="text-purple-600 hover:underline">
+          <Link to="/signup" className="text-brand-600 hover:underline">
             Sign up
           </Link>
         </p>
