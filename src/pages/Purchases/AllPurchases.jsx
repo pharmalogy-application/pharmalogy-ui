@@ -269,6 +269,42 @@ const AllPurchases = () => {
     }
   };
 
+  /* ---------------- add/remove item helpers ---------------- */
+  const addItemRow = () => {
+    setEditData((prev) => ({
+      ...prev,
+      items: [
+        ...(prev.items || []),
+        {
+          _id: `new-${Date.now()}`, // temp id
+          product: "",
+          name: "",
+          hsnCode: "",
+          manufacturerName: "",
+          batchNo: "",
+          expiryDate: "",
+          rate: 0,
+          retailPrice: 0,
+          discountPercent: 0,
+          scheme: "",
+          cgstPercent: 0,
+          sgstPercent: 0,
+          qnty: 1,
+          pack: "",
+          amount: 0,
+        },
+      ],
+    }));
+  };
+
+  const removeItemRow = (index) => {
+    setEditData((prev) => {
+      const items = [...(prev.items || [])];
+      items.splice(index, 1);
+      return { ...prev, items };
+    });
+  };
+
   /* ---------------- Render ---------------- */
   return (
     <div>
@@ -456,6 +492,14 @@ const AllPurchases = () => {
                                     </div>
 
                                     {/* Items editable table */}
+                                    <div className="flex justify-end mb-2">
+                                      <button
+                                        onClick={addItemRow}
+                                        className="px-3 py-1 text-sm bg-green-100 text-green-700 rounded hover:bg-green-200 flex items-center gap-1"
+                                      >
+                                        <BiPlusCircle size={16} /> Add Item
+                                      </button>
+                                    </div>
                                     <div className="overflow-x-auto rounded-lg border border-brand-100 bg-white shadow-sm">
                                       <table className="min-w-full border-collapse">
                                         <thead className="bg-brand-100 text-gray-700 text-sm">
@@ -501,6 +545,9 @@ const AllPurchases = () => {
                                             </th>
                                             <th className="p-2 text-left">
                                               Amount
+                                            </th>
+                                            <th className="p-2 text-center">
+                                              Actions
                                             </th>
                                           </tr>
                                         </thead>
@@ -701,6 +748,17 @@ const AllPurchases = () => {
                                                     )
                                                   }
                                                 />
+                                              </td>
+                                              <td className="p-2 w-10 text-center">
+                                                <button
+                                                  onClick={() =>
+                                                    removeItemRow(i)
+                                                  }
+                                                  className="text-red-600 hover:text-red-800"
+                                                  title="Remove item"
+                                                >
+                                                  <BiX size={18} />
+                                                </button>
                                               </td>
                                             </tr>
                                           ))}
