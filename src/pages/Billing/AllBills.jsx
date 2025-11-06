@@ -139,6 +139,7 @@ const AllBills = () => {
           (p.productId?.includes("MASTER-")
             ? p.productId.replace("MASTER-", "")
             : ""),
+        costPrice: p.costPrice || p.costPrice || p.product?.costPrice || 0,
         price: p.price || p.unitPrice || p.product?.price || 0,
         quantitySold: p.quantitySold || 1,
         gst: p.gst || p.product?.gst || 0,
@@ -319,6 +320,7 @@ const AllBills = () => {
                                           Product
                                         </th>
                                         <th className="p-2 text-left">Qty</th>
+                                        <th className="p-2 text-left">Rate</th>
                                         <th className="p-2 text-left">Price</th>
                                         <th className="p-2 text-left">Disc%</th>
                                         <th className="p-2 text-left">GST%</th>
@@ -358,6 +360,20 @@ const AllBills = () => {
                                                     updateProductField(
                                                       i,
                                                       "quantitySold",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2 w-24">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={p?.product?.costPrice}
+                                                  onChange={(e) =>
+                                                    updateProductField(
+                                                      i,
+                                                      "costPrice",
                                                       Number(e.target.value)
                                                     )
                                                   }
@@ -448,6 +464,13 @@ const AllBills = () => {
                                               </td>
                                               <td className="p-2">
                                                 {p.quantitySold}
+                                              </td>
+                                              <td className="p-2">
+                                                ₹
+                                                {p.costPrice ??
+                                                  p.costPrice ??
+                                                  p.product?.costPrice ??
+                                                  0}
                                               </td>
                                               <td className="p-2">
                                                 ₹

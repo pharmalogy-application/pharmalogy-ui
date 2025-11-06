@@ -228,6 +228,10 @@ export default function CreateBill() {
         : "",
       scheme: "",
       packing: p.pack_size_label || "",
+      costPrice:
+        type === "stock"
+          ? p.costPrice
+          : p.costPrice || parseFloat(p["rate(₹)"]) || 0,
       price:
         type === "stock" ? p.price : p.price || parseFloat(p["price(₹)"]) || 0,
       quantitySold: 1,
@@ -253,6 +257,7 @@ export default function CreateBill() {
         expiryDate: "",
         scheme: "",
         packing: "",
+        costPrice: 0,
         price: 0,
         quantitySold: 1,
         discount: 0,
@@ -302,30 +307,35 @@ export default function CreateBill() {
         prescribingDoctor,
         paymentMode,
         totalAmount,
-        products: products.map((p, index) => {
+        products: products.map((p) => {
+          /* 1.  inventory product  */
           if (p.type === "stock") {
-            // ✅ Case 1: Inventory product
             return {
               productId: p._id,
               quantitySold: p.quantitySold,
+              costPrice: Number(p.costPrice ?? 0), // ⬅️⬅️⬅️
             };
           }
 
-          // ✅ Case 2 or 3: Master or Custom
+          /* 2.  master or custom  */
           return {
-            productId: `${p.type === "master" ? "MASTER" : "TEMP"}-${
-              p.name || `CUSTOM-${index + 1}`
-            }`,
+            productId:
+              p.type === "master"
+                ? `MASTER-${p.name}`
+                : `TEMP-${
+                    p.name || `CUSTOM-${Math.random().toString(36).slice(2)}`
+                  }`,
             name: p.name,
             scheme: p.scheme,
             packing: p.packing,
             batchNumber: p.batchNumber,
             expiryDate: p.expiryDate,
-            price: Number(p.price) || 0,
-            quantitySold: Number(p.quantitySold) || 1,
-            discount: Number(p.discount) || 0,
-            gst: Number(p.gst) || 0,
-            totalAmount: Number(p.totalAmount) || 0,
+            price: Number(p.price || 0),
+            costPrice: Number(p.costPrice ?? 0), // ⬅️⬅️⬅️
+            quantitySold: Number(p.quantitySold || 1),
+            discount: Number(p.discount || 0),
+            gst: Number(p.gst || 0),
+            totalAmount: Number(p.totalAmount || 0),
           };
         }),
       };
@@ -543,6 +553,7 @@ export default function CreateBill() {
                 <th className="p-2 text-left">Batch No</th>
                 <th className="p-2 text-left">Expiry</th>
                 <th className="p-2 text-left">Qty</th>
+                <th className="p-2 text-left">Rate</th>
                 <th className="p-2 text-left">Price</th>
                 <th className="p-2 text-left">Disc%</th>
                 <th className="p-2 text-left">GST%</th>
@@ -599,13 +610,26 @@ export default function CreateBill() {
                     <input
                       type="number"
                       className="border rounded p-1 w-full text-center"
+                      value={p?.costPrice}
+                      onChange={(e) =>
+                        updateProductField(
+                          i,
+                          "costPrice",
+                          Number(e.target.value)
+                        )
+                      }
+                    />
+                  </td>
+                  <td className="p-2 w-24">
+                    <input
+                      type="number"
+                      className="border rounded p-1 w-full text-center"
                       value={p.price}
                       onChange={(e) =>
                         updateProductField(i, "price", Number(e.target.value))
                       }
                     />
                   </td>
-                  {console.log(p)}
                   <td className="p-2 w-24">
                     <input
                       type="number"
