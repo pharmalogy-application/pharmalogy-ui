@@ -1,3 +1,4 @@
+// src/pages/Billing/AllBills.jsx
 import axios from "axios";
 import React, { useEffect, useState, useCallback } from "react";
 import {
@@ -129,25 +130,39 @@ const AllBills = () => {
   /* ------------------- Edit Handlers ------------------- */
   const handleEdit = (bill) => {
     setEditBillId(bill._id);
+
+    // Map bill.products into normalized editable shape expected by backend update
+    const normalized = (bill.products || []).map((p) => ({
+      // display & editable fields
+      name: p.product?.name || p.name || "",
+      quantitySold: Number(p.quantitySold || 0),
+      // price: try to prefer pricePerUnit or price or product.pricePerUnit
+      price: Number(
+        p.pricePerUnit ??
+          p.price ??
+          p.unitPrice ??
+          p.product?.pricePerUnit ??
+          p.product?.price ??
+          0
+      ),
+      discount: Number(p.discount ?? p.product?.discountPercentage ?? 0),
+      gst: Number(p.gst ?? p.product?.gstPercentage ?? 0),
+      batchNumber: p.batchNumber || p.product?.batchNumber || "",
+      expiryDate: p.expiryDate
+        ? p.expiryDate.split("T")[0]
+        : p.product?.expiryDate
+        ? p.product.expiryDate.split("T")[0]
+        : "",
+    }));
+
     setEditData({
       ...bill,
-      products: bill.products?.map((p) => ({
-        ...p,
-        name:
-          p.name ||
-          p.product?.name ||
-          (p.productId?.includes("MASTER-")
-            ? p.productId.replace("MASTER-", "")
-            : ""),
-        costPrice: p.costPrice || p.costPrice || p.product?.costPrice || 0,
-        price: p.price || p.unitPrice || p.product?.price || 0,
-        quantitySold: p.quantitySold || 1,
-        gst: p.gst || p.product?.gst || 0,
-        discount: p.discount || 0,
-        batchNumber: p.product?.batchNumber || p.batchNumber || "",
-        expiryDate: p.product?.expiryDate || p.expiryDate || "",
-      })),
+      billingDate: bill.billingDate
+        ? bill.billingDate.split("T")[0]
+        : new Date().toISOString().split("T")[0],
+      products: normalized,
     });
+
     setExpanded((prev) => ({ ...prev, [bill._id]: true }));
   };
 
@@ -158,8 +173,15 @@ const AllBills = () => {
 
   const updateProductField = (index, field, value) => {
     setEditData((prev) => {
-      const updated = [...prev.products];
+      const updated = [...(prev.products || [])];
       updated[index] = { ...updated[index], [field]: value };
+
+      // normalize numeric fields
+      updated[index].quantitySold = Number(updated[index].quantitySold || 0);
+      updated[index].price = Number(updated[index].price || 0);
+      updated[index].discount = Number(updated[index].discount || 0);
+      updated[index].gst = Number(updated[index].gst || 0);
+
       return { ...prev, products: updated };
     });
   };
@@ -167,18 +189,23 @@ const AllBills = () => {
   const saveBillChanges = async () => {
     try {
       const bill = editData;
+
+      // compute total using price * quantity * (1 - discount)
+      const totalAmount = (bill.products || []).reduce(
+        (sum, p) =>
+          sum +
+          Number(p.price || 0) *
+            Number(p.quantitySold || 0) *
+            (1 - Number(p.discount || 0) / 100),
+        0
+      );
+
       const payload = {
         prescribingDoctor: bill.prescribingDoctor,
         paymentMode: bill.paymentMode,
-        totalAmount: bill.products.reduce(
-          (sum, p) =>
-            sum +
-            (p.price || 0) *
-              (p.quantitySold || 1) *
-              (1 - (p.discount || 0) / 100),
-          0
-        ),
-        products: bill.products.map((p) => ({
+        billingDate: bill.billingDate,
+        totalAmount,
+        products: (bill.products || []).map((p) => ({
           name: p.name,
           quantitySold: Number(p.quantitySold),
           price: Number(p.price),
@@ -274,10 +301,13 @@ const AllBills = () => {
                           </td>
                           <td className="p-3">{bill.paymentMode || "-"}</td>
                           <td className="p-3">
-                            {bill.createdAt
+                            {bill.billingDate
+                              ? new Date(bill.billingDate).toLocaleString()
+                              : bill.createdAt
                               ? new Date(bill.createdAt).toLocaleString()
                               : "-"}
                           </td>
+
                           <td className="p-3 font-semibold">
                             ₹{Number(bill.totalAmount || 0).toFixed(2)}
                           </td>
@@ -312,6 +342,25 @@ const AllBills = () => {
                                 colSpan="7"
                                 className="bg-gray-50 border border-t-0 rounded-b-lg shadow-inner p-4"
                               >
+                                {isEditing && (
+                                  <div className="mb-4">
+                                    <label className="text-sm font-medium">
+                                      Billing Date
+                                    </label>
+                                    <input
+                                      type="date"
+                                      className="border rounded p-2 ml-2"
+                                      value={editData.billingDate || ""}
+                                      onChange={(e) =>
+                                        setEditData((prev) => ({
+                                          ...prev,
+                                          billingDate: e.target.value,
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                )}
+
                                 <div className="overflow-x-auto rounded-lg border border-brand-100 bg-white shadow-sm">
                                   <table className="min-w-full border-collapse">
                                     <thead className="bg-brand-100 text-gray-700 text-sm">
@@ -319,8 +368,12 @@ const AllBills = () => {
                                         <th className="p-2 text-left">
                                           Product
                                         </th>
-                                        <th className="p-2 text-left">Qty</th>
-                                        <th className="p-2 text-left">Rate</th>
+                                        <th className="p-2 text-left">
+                                          Qty Sold
+                                        </th>
+                                        <th className="p-2 text-left">
+                                          Unit Price
+                                        </th>
                                         <th className="p-2 text-left">Price</th>
                                         <th className="p-2 text-left">Disc%</th>
                                         <th className="p-2 text-left">GST%</th>
@@ -351,6 +404,7 @@ const AllBills = () => {
                                                   }
                                                 />
                                               </td>
+
                                               <td className="p-2 w-20">
                                                 <input
                                                   type="number"
@@ -365,20 +419,7 @@ const AllBills = () => {
                                                   }
                                                 />
                                               </td>
-                                              <td className="p-2 w-24">
-                                                <input
-                                                  type="number"
-                                                  className="border rounded p-1 w-full text-center"
-                                                  value={p?.product?.costPrice}
-                                                  onChange={(e) =>
-                                                    updateProductField(
-                                                      i,
-                                                      "costPrice",
-                                                      Number(e.target.value)
-                                                    )
-                                                  }
-                                                />
-                                              </td>
+
                                               <td className="p-2 w-24">
                                                 <input
                                                   type="number"
@@ -393,6 +434,15 @@ const AllBills = () => {
                                                   }
                                                 />
                                               </td>
+
+                                              <td className="p-2 w-24">
+                                                ₹
+                                                {(
+                                                  (p.price || 0) *
+                                                  (p.quantitySold || 0)
+                                                ).toFixed(2)}
+                                              </td>
+
                                               <td className="p-2 w-20">
                                                 <input
                                                   type="number"
@@ -407,6 +457,7 @@ const AllBills = () => {
                                                   }
                                                 />
                                               </td>
+
                                               <td className="p-2 w-20">
                                                 <input
                                                   type="number"
@@ -421,6 +472,7 @@ const AllBills = () => {
                                                   }
                                                 />
                                               </td>
+
                                               <td className="p-2">
                                                 <input
                                                   className="border rounded p-1 w-full"
@@ -434,17 +486,12 @@ const AllBills = () => {
                                                   }
                                                 />
                                               </td>
+
                                               <td className="p-2">
                                                 <input
                                                   type="date"
                                                   className="border rounded p-1 w-full"
-                                                  value={
-                                                    p.expiryDate
-                                                      ? p.expiryDate.split(
-                                                          "T"
-                                                        )[0]
-                                                      : ""
-                                                  }
+                                                  value={p.expiryDate || ""}
                                                   onChange={(e) =>
                                                     updateProductField(
                                                       i,
@@ -461,44 +508,47 @@ const AllBills = () => {
                                                 {p.name ||
                                                   p.product?.name ||
                                                   "-"}
+                                                {console.log(p)}
                                               </td>
                                               <td className="p-2">
-                                                {p.quantitySold}
-                                              </td>
-                                              <td className="p-2">
-                                                ₹
-                                                {p.costPrice ??
-                                                  p.costPrice ??
-                                                  p.product?.costPrice ??
-                                                  0}
+                                                {p.quantitySold} Units
                                               </td>
                                               <td className="p-2">
                                                 ₹
-                                                {p.price ??
-                                                  p.unitPrice ??
-                                                  p.product?.price ??
-                                                  0}
+                                                {Number(
+                                                  p.price ??
+                                                    p.unitPrice ??
+                                                    p.product?.price ??
+                                                    p.product?.pricePerUnit ??
+                                                    0
+                                                ).toFixed(2)}
                                               </td>
                                               <td className="p-2">
-                                                {p.discount ??
-                                                  p.product?.discount ??
-                                                  0}
-                                                %
+                                                ₹
+                                                {(
+                                                  (p.price ||
+                                                    p.unitPrice ||
+                                                    p.product?.price ||
+                                                    0) * (p.quantitySold || 0)
+                                                ).toFixed(2)}
                                               </td>
                                               <td className="p-2">
-                                                {p.gst ?? p.product?.gst ?? 0}%
+                                                {p?.product?.discount ?? 0}%
                                               </td>
                                               <td className="p-2">
-                                                {p.batchNumber ??
-                                                  p.product?.batchNumber ??
-                                                  "-"}
+                                                {p?.product?.gst ?? 0}%
                                               </td>
                                               <td className="p-2">
-                                                {p.expiryDate ||
-                                                p.product?.expiryDate
+                                                {p?.product?.batchNumber ?? "-"}
+                                              </td>
+                                              <td className="p-2">
+                                                {p.expiryDate
                                                   ? new Date(
-                                                      p.expiryDate ||
-                                                        p.product?.expiryDate
+                                                      p.expiryDate
+                                                    ).toLocaleDateString()
+                                                  : p.product?.expiryDate
+                                                  ? new Date(
+                                                      p.product.expiryDate
                                                     ).toLocaleDateString()
                                                   : "-"}
                                               </td>

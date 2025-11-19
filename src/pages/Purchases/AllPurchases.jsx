@@ -19,6 +19,7 @@ import { Loader } from "../../components";
 const API_BASE = "/api";
 
 const AllPurchases = () => {
+  const navigate = useNavigate();
   const [bills, setBills] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -35,12 +36,11 @@ const AllPurchases = () => {
 
   const [deleteModal, setDeleteModal] = useState({ open: false, id: null });
 
-  /* ---------------- updated delete handlers ---------------- */
+  /* ---------------- delete handlers ---------------- */
   const openDeleteModal = (id, e) => {
     if (e) e.stopPropagation();
     setDeleteModal({ open: true, id });
   };
-
   const closeDeleteModal = () => setDeleteModal({ open: false, id: null });
 
   const confirmDelete = async () => {
@@ -62,8 +62,6 @@ const AllPurchases = () => {
     }
   };
 
-  const navigate = useNavigate();
-
   /* ---------------- Fetch Bills ---------------- */
   const fetchBills = useCallback(
     async (pageToFetch = 1, searchTerm = "") => {
@@ -73,8 +71,6 @@ const AllPurchases = () => {
           params: { search: searchTerm, page: pageToFetch, limit },
           withCredentials: true,
         });
-
-        // adapt to response shape
         setBills(data.bills || []);
         setPage(data.currentPage || data.page || 1);
         setTotalPages(data.totalPages || 1);
@@ -92,7 +88,6 @@ const AllPurchases = () => {
     fetchBills(1, "");
   }, [fetchBills]);
 
-  // Debounced search
   useEffect(() => {
     const t = setTimeout(() => fetchBills(1, search), 500);
     return () => clearTimeout(t);
@@ -102,20 +97,18 @@ const AllPurchases = () => {
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  /* ---------------- Pagination Controls ---------------- */
+  /* ---------------- Pagination ---------------- */
   const goToPage = (p) => {
     if (p >= 1 && p <= totalPages && p !== page) fetchBills(p, search);
   };
 
   const renderPagination = () => {
     if (totalPages <= 1) return null;
-
     const pagesToShow = [];
     const maxVisible = 5;
     let start = Math.max(1, page - Math.floor(maxVisible / 2));
     let end = Math.min(totalPages, start + maxVisible - 1);
     if (end - start < maxVisible - 1) start = Math.max(1, end - maxVisible + 1);
-
     for (let i = start; i <= end; i++) pagesToShow.push(i);
 
     return (
@@ -161,37 +154,54 @@ const AllPurchases = () => {
     );
   };
 
-  /* ---------------- Edit Handlers ---------------- */
+  /* ---------------- Edit ---------------- */
+  /* ---------------- Edit ---------------- */
   const handleEdit = (bill, e) => {
     if (e) e.stopPropagation();
     setEditBillId(bill._id);
 
-    // Normalize items so each field exists and dates are in yyyy-mm-dd for inputs
+    /*  helper – read value from item first, fall back to product  */
+    const get = (item, fld) =>
+      item[fld] ?? item.product?.[fld] ?? item.product?.product?.[fld];
+
     const normalizedItems = (bill.items || []).map((it) => ({
       _id: it._id,
       product: it.product?._id || it.product || "",
-      name: it.name || it.product?.name || "",
-      hsnCode: it.hsnCode || it.product?.hsnCode || "",
-      manufacturerName:
-        it.manufacturerName ||
-        it.product?.manufacturer ||
-        it.product?.manufacturerName ||
-        "",
-      batchNo: it.batchNo || it.product?.batchNumber || "",
-      expiryDate: it.expiryDate
-        ? it.expiryDate.split("T")[0]
-        : it.product?.expiryDate
-        ? it.product.expiryDate.split("T")[0]
-        : "",
-      rate: it.rate ?? it.product?.price ?? 0,
-      retailPrice: it.retailPrice ?? it.product?.retailPrice ?? 0,
-      discountPercent: it.discountPercent ?? 0,
-      scheme: it.scheme ?? "",
-      cgstPercent: it.cgstPercent ?? 0,
-      sgstPercent: it.sgstPercent ?? 0,
-      qnty: it.qnty ?? 1,
-      pack: it.pack ?? it.product?.pack ?? "",
-      amount: it.amount ?? 0,
+
+      /* basic fields */
+      name: get(it, "name"),
+      hsnCode: get(it, "hsnCode"),
+      manufacturerName: get(it, "manufacturerName") || get(it, "manufacturer"),
+      batchNo: get(it, "batchNo") || get(it, "batchNumber"),
+      expiryDate:
+        (it.expiryDate || it.product?.expiryDate)?.split("T")?.[0] || "",
+      rate: Number(get(it, "rate") ?? get(it, "costPrice") ?? 0),
+      retailPrice: Number(get(it, "retailPrice") ?? get(it, "price") ?? 0),
+      discountPercent: Number(get(it, "discountPercent") ?? 0),
+      scheme: get(it, "scheme") ?? "",
+      cgstPercent: Number(get(it, "cgstPercent") ?? 0),
+      sgstPercent: Number(get(it, "sgstPercent") ?? 0),
+      qnty: Number(get(it, "qnty") ?? 1),
+      pack: get(it, "pack") || "1x1",
+      amount: Number(get(it, "amount") ?? 0),
+
+      /* ⬇️⬇️⬇️  NEW – unit level  */
+      subUnits: Number(
+        get(it, "subUnits") ||
+          (it.pack?.includes("x") ? Number(it.pack.split("x")[1]) : null) ||
+          (it.product?.pack?.includes("x")
+            ? Number(it.product.pack.split("x")[1])
+            : null) ||
+          1
+      ),
+      pricePerUnit: Number(
+        get(it, "pricePerUnit") ||
+          (get(it, "retailPrice") &&
+          get(it, "subUnits", it.product) &&
+          get(it, "subUnits", it.product) !== 0
+            ? get(it, "retailPrice") / get(it, "subUnits", it.product)
+            : 0)
+      ),
     }));
 
     setEditData({
@@ -199,8 +209,6 @@ const AllPurchases = () => {
       purchasedDate: bill.purchasedDate ? bill.purchasedDate.split("T")[0] : "",
       items: normalizedItems,
     });
-
-    // ensure expanded
     setExpanded((prev) => ({ ...prev, [bill._id]: true }));
   };
 
@@ -217,6 +225,19 @@ const AllPurchases = () => {
     setEditData((prev) => {
       const items = [...(prev.items || [])];
       items[index] = { ...items[index], [field]: value };
+
+      // keep derived fields in sync while typing
+      if (field === "retailPrice" || field === "subUnits") {
+        const rp = Number(items[index].retailPrice || 0);
+        const su = Number(items[index].subUnits || 1);
+        items[index].pricePerUnit = su ? Number((rp / su).toFixed(4)) : 0;
+      }
+      if (field === "qnty" || field === "rate") {
+        const q = Number(items[index].qnty || 0);
+        const r = Number(items[index].rate || 0);
+        items[index].amount = Number((q * r).toFixed(2));
+      }
+
       return { ...prev, items };
     });
   };
@@ -225,7 +246,6 @@ const AllPurchases = () => {
     if (!editData || !editData._id) return;
     try {
       setLoading(true);
-
       const payload = {
         supplierName: editData.supplierName,
         invoiceNumber: editData.invoiceNumber,
@@ -245,12 +265,17 @@ const AllPurchases = () => {
           rate: Number(i.rate) || 0,
           retailPrice: Number(i.retailPrice) || 0,
           discountPercent: Number(i.discountPercent) || 0,
+          packType: i.packType || "",
           scheme: i.scheme || "",
           cgstPercent: Number(i.cgstPercent) || 0,
           sgstPercent: Number(i.sgstPercent) || 0,
           qnty: Number(i.qnty) || 0,
           pack: i.pack || "",
           amount: Number(i.amount) || Number(i.qnty || 0) * Number(i.rate || 0),
+
+          /* ⬇️⬇️⬇️  NEW – forward unit-level data */
+          subUnits: Number(i.subUnits) || 1,
+          pricePerUnit: Number(i.pricePerUnit) || 0,
         })),
       };
 
@@ -269,14 +294,13 @@ const AllPurchases = () => {
     }
   };
 
-  /* ---------------- add/remove item helpers ---------------- */
   const addItemRow = () => {
     setEditData((prev) => ({
       ...prev,
       items: [
         ...(prev.items || []),
         {
-          _id: `new-${Date.now()}`, // temp id
+          _id: `new-${Date.now()}`,
           product: "",
           name: "",
           hsnCode: "",
@@ -290,8 +314,12 @@ const AllPurchases = () => {
           cgstPercent: 0,
           sgstPercent: 0,
           qnty: 1,
-          pack: "",
+          pack: "1x1",
           amount: 0,
+
+          /* ⬇️⬇️⬇️  NEW – unit-level fields */
+          subUnits: 1,
+          pricePerUnit: 0,
         },
       ],
     }));
@@ -438,7 +466,6 @@ const AllPurchases = () => {
                           <>
                             <tr>
                               <td colSpan="7" className="bg-gray-50 p-4">
-                                {/* editable or readonly section */}
                                 {isEditing ? (
                                   <>
                                     {/* Header inputs */}
@@ -542,6 +569,12 @@ const AllPurchases = () => {
                                             </th>
                                             <th className="p-2 text-left">
                                               SGST%
+                                            </th>
+                                            <th className="p-2 text-left">
+                                              Sub-Units
+                                            </th>
+                                            <th className="p-2 text-left">
+                                              Price / Unit
                                             </th>
                                             <th className="p-2 text-left">
                                               Amount
@@ -735,6 +768,34 @@ const AllPurchases = () => {
                                                   }
                                                 />
                                               </td>
+                                              <td className="p-2 w-20">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={item.subUnits}
+                                                  onChange={(e) =>
+                                                    updateItemField(
+                                                      i,
+                                                      "subUnits",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
+                                              <td className="p-2 w-24">
+                                                <input
+                                                  type="number"
+                                                  className="border rounded p-1 w-full text-center"
+                                                  value={item.pricePerUnit ?? 0} // ⬅️⬅️⬅️  FIX HERE
+                                                  onChange={(e) =>
+                                                    updateItemField(
+                                                      i,
+                                                      "pricePerUnit",
+                                                      Number(e.target.value)
+                                                    )
+                                                  }
+                                                />
+                                              </td>
                                               <td className="p-2 w-28">
                                                 <input
                                                   type="number"
@@ -784,7 +845,7 @@ const AllPurchases = () => {
                                   </>
                                 ) : (
                                   <>
-                                    {/* readonly items table */}
+                                    {/* READ-ONLY ITEMS TABLE */}
                                     <div className="overflow-x-auto rounded-lg border border-brand-100 bg-white shadow-sm">
                                       <table className="min-w-full border-collapse">
                                         <thead className="bg-brand-100 text-gray-700 text-sm">
@@ -826,6 +887,12 @@ const AllPurchases = () => {
                                               GST %
                                             </th>
                                             <th className="p-2 text-left">
+                                              Units
+                                            </th>
+                                            <th className="p-2 text-left">
+                                              MRP / Unit
+                                            </th>
+                                            <th className="p-2 text-left">
                                               Amount
                                             </th>
                                           </tr>
@@ -849,7 +916,7 @@ const AllPurchases = () => {
                                                 {item.batchNo}
                                               </td>
                                               <td className="p-2">
-                                                {item.pack}
+                                                {item?.product?.pack ?? "-"}
                                               </td>
                                               <td className="p-2">
                                                 {item.expiryDate
@@ -859,10 +926,19 @@ const AllPurchases = () => {
                                                   : "-"}
                                               </td>
                                               <td className="p-2">
-                                                {item.qnty}
+                                                {item?.unitsPerPack
+                                                  ? item?.unitsPerPack
+                                                  : ""}{" "}
+                                                {item?.packType
+                                                  ? item?.packType
+                                                  : ""}
                                               </td>
                                               <td className="p-2">
-                                                ₹{item.rate}
+                                                <td className="p-2">
+                                                  ₹
+                                                  {item?.product?.costPrice ??
+                                                    0}
+                                                </td>
                                               </td>
                                               <td className="p-2">
                                                 ₹{item.retailPrice}
@@ -877,6 +953,14 @@ const AllPurchases = () => {
                                                 {(item.cgstPercent || 0) +
                                                   (item.sgstPercent || 0)}
                                                 %
+                                              </td>
+                                              <td className="p-2">
+                                                {item.totalUnits ?? "-"}
+                                              </td>
+                                              <td className="p-2">
+                                                ₹
+                                                {item?.product?.pricePerUnit ??
+                                                  0}
                                               </td>
                                               <td className="p-2 font-medium">
                                                 ₹{item.amount}

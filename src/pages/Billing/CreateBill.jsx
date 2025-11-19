@@ -1,6 +1,13 @@
+// src/pages/Billing/CreateBill.jsx
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { BiSearch, BiX, BiLoaderAlt, BiArrowFromRight } from "react-icons/bi";
+import {
+  BiSearch,
+  BiX,
+  BiLoaderAlt,
+  BiArrowFromRight,
+  BiPlusCircle,
+} from "react-icons/bi";
 import { useNavigate } from "react-router-dom";
 
 const API_BASE = "/api";
@@ -38,6 +45,13 @@ export default function CreateBill() {
   const [paymentMode, setPaymentMode] = useState("Cash");
   const [prescribingDoctor, setPrescribingDoctor] = useState("");
   const [creating, setCreating] = useState(false);
+  const [billingDate, setBillingDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+
+  /* ---------------- Grand total ---------------- */
+
+  const [overrideTotal, setOverrideTotal] = useState("");
 
   /* ---------------- Click outside to close ---------------- */
   useEffect(() => {
@@ -65,7 +79,7 @@ export default function CreateBill() {
       setCustomerHasMore(true);
       setCustomerResults([]);
       fetchCustomers(1, true);
-    }, 400);
+    }, 350);
 
     return () => clearTimeout(delay);
   }, [customerSearch]);
@@ -145,7 +159,7 @@ export default function CreateBill() {
       setHasMore(true);
       setProductResults([]);
       fetchProducts(1, true);
-    }, 400);
+    }, 350);
 
     return () => clearTimeout(delay);
   }, [productSearch]);
@@ -215,34 +229,56 @@ export default function CreateBill() {
 
   /* ---------------- Product handlers ---------------- */
   const handleSelectProduct = (p) => {
-    // Detect source type
-    const type = p.type || (p.stock !== undefined ? "stock" : "master");
+    const isStock = p.type === "stock";
 
-    const newP = {
-      type,
-      _id: p._id, // keep productId reference for stock items
-      name: p.name,
+    // derive units per pack
+    const unitsPerPack =
+      Number(p.subUnits) ||
+      Number(p.unitsPerPack) ||
+      Number((p.pack && String(p.pack).split("x")[1]) || 1);
+
+    // price per unit
+    const unitPrice =
+      Number(p.pricePerUnit) ||
+      (Number(p.price) && unitsPerPack > 0
+        ? Number(p.price) / unitsPerPack
+        : 0);
+
+    const qty = 1;
+    const discountValue = Number(p.discountPercentage || p.discount || 0);
+    const discountFactor = 1 - discountValue / 100;
+
+    const lineTotal = Number((unitPrice * qty * discountFactor).toFixed(2));
+
+    const newProduct = {
+      type: isStock ? "stock" : p.type || "master",
+      productId: p._id || null,
+
+      // display fields
+      name: p.name || "",
       batchNumber: p.batchNumber || "",
-      expiryDate: p.expiryDate
-        ? new Date(p.expiryDate).toISOString().split("T")[0]
-        : "",
-      scheme: "",
-      packing: p.pack_size_label || "",
-      costPrice:
-        type === "stock"
-          ? p.costPrice
-          : p.costPrice || parseFloat(p["rate(₹)"]) || 0,
-      price:
-        type === "stock" ? p.price : p.price || parseFloat(p["price(₹)"]) || 0,
-      quantitySold: 1,
-      discount: p.discountPercentage || 0,
-      gst: p.gstPercentage || 0,
-      totalAmount:
-        (type === "stock" ? p.price : p.price || parseFloat(p["price(₹)"])) ||
-        0,
+      expiryDate: p.expiryDate ? p.expiryDate.split("T")[0] : "",
+      gst: Number(p.gstPercentage || p.gst || 0),
+      discount: discountValue,
+
+      // inventory info
+      unitsPerPack: Number(unitsPerPack),
+      remainingUnits: Number(p.remainingUnits ?? p.stockUnits ?? 0),
+
+      // selling
+      pricePerUnit: Number(unitPrice),
+      quantitySold: qty,
+
+      // total
+      totalAmount: lineTotal,
+
+      // custom/master packs input
+      packs: isStock ? undefined : 1,
+
+      isStock,
     };
 
-    setProducts((prev) => [...prev, newP]);
+    setProducts((prev) => [...prev, newProduct]);
     setProductDropdownOpen(false);
     setProductSearch("");
   };
@@ -257,12 +293,14 @@ export default function CreateBill() {
         expiryDate: "",
         scheme: "",
         packing: "",
-        costPrice: 0,
         price: 0,
+        pricePerUnit: 0,
         quantitySold: 1,
         discount: 0,
         gst: 0,
-        totalAmount: 0,
+        unitsPerPack: 1,
+        packs: 1,
+        totalAmount: 0, // will update when pricePerUnit is set
       },
     ]);
     setProductDropdownOpen(false);
@@ -273,16 +311,39 @@ export default function CreateBill() {
   const updateProductField = (index, field, value) => {
     setProducts((prev) =>
       prev.map((p, i) => {
-        if (i === index) {
-          const updated = { ...p, [field]: value };
-          const subtotal =
-            (updated.price || 0) *
-            (updated.quantitySold || 1) *
-            (1 - (updated.discount || 0) / 100);
-          updated.totalAmount = Number(subtotal.toFixed(2));
-          return updated;
+        if (i !== index) return p;
+        const updated = { ...p, [field]: value };
+
+        // ensure numeric normalization
+        updated.quantitySold = Number(updated.quantitySold || 0);
+        updated.pricePerUnit = Number(
+          updated.pricePerUnit || updated.price || 0
+        );
+        updated.discount = Number(updated.discount || 0);
+        updated.gst = Number(updated.gst || 0);
+
+        // if user edited price (per pack) for custom/master item and there's unitsPerPack,
+        // keep pricePerUnit in sync only for custom/master items
+        if (p.type !== "stock" && field === "price") {
+          // if they provide price (pack price), compute unit price fallback: price / unitsPerPack
+          if (Number(updated.unitsPerPack) > 0) {
+            updated.pricePerUnit =
+              Number(updated.price) / Number(updated.unitsPerPack);
+          } else {
+            updated.pricePerUnit =
+              Number(updated.price) || updated.pricePerUnit;
+          }
         }
-        return p;
+
+        // recalc line amount: unitPrice * units * (1 - discount/100)
+        const unitPrice = Number(updated.pricePerUnit || 0);
+        const qty = Number(updated.quantitySold || 0);
+        const discountFactor = 1 - Number(updated.discount || 0) / 100;
+        updated.totalAmount = Number(
+          (unitPrice * qty * discountFactor).toFixed(2)
+        );
+
+        return updated;
       })
     );
   };
@@ -291,51 +352,59 @@ export default function CreateBill() {
     setProducts((prev) => prev.filter((_, i) => i !== index));
 
   /* ---------------- Create Bill ---------------- */
+  const computeGrandTotal = () =>
+    products.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
+  const displayedTotal =
+    overrideTotal !== "" ? Number(overrideTotal) : computeGrandTotal();
+
   const handleCreateBill = async () => {
     if (!selectedCustomer?.name) return alert("Select or add a customer");
     if (products.length === 0) return alert("Add at least one product");
 
+    // validate quantities (non-negative, not exceed remaining if present)
+    for (const p of products) {
+      if (Number(p.quantitySold || 0) <= 0) {
+        return alert(`Quantity must be > 0 for product "${p.name || ""}"`);
+      }
+      if (
+        p.remainingUnits !== undefined &&
+        Number(p.quantitySold) > Number(p.remainingUnits)
+      ) {
+        const ok = window.confirm(
+          `${p.name} has only ${p.remainingUnits} units available. Proceed to sell ${p.quantitySold} units?`
+        );
+        if (!ok) return;
+      }
+    }
+
     setCreating(true);
     try {
-      const totalAmount = products.reduce(
-        (sum, p) => sum + (p.totalAmount || 0),
-        0
-      );
-
+      const computed = computeGrandTotal();
+      const totalAmount =
+        overrideTotal !== "" ? Number(overrideTotal) : computed;
       const payload = {
         customer: selectedCustomer,
         prescribingDoctor,
         paymentMode,
+        billingDate,
         totalAmount,
         products: products.map((p) => {
-          /* 1.  inventory product  */
           if (p.type === "stock") {
             return {
-              productId: p._id,
-              quantitySold: p.quantitySold,
-              costPrice: Number(p.costPrice ?? 0), // ⬅️⬅️⬅️
+              productId: p.productId,
+              quantitySold: Number(p.quantitySold),
             };
           }
 
-          /* 2.  master or custom  */
+          // master or custom
           return {
-            productId:
-              p.type === "master"
-                ? `MASTER-${p.name}`
-                : `TEMP-${
-                    p.name || `CUSTOM-${Math.random().toString(36).slice(2)}`
-                  }`,
             name: p.name,
-            scheme: p.scheme,
-            packing: p.packing,
-            batchNumber: p.batchNumber,
-            expiryDate: p.expiryDate,
-            price: Number(p.price || 0),
-            costPrice: Number(p.costPrice ?? 0), // ⬅️⬅️⬅️
-            quantitySold: Number(p.quantitySold || 1),
+            quantitySold: Number(p.quantitySold),
+            price: Number(p.price || p.pricePerUnit || 0),
             discount: Number(p.discount || 0),
             gst: Number(p.gst || 0),
-            totalAmount: Number(p.totalAmount || 0),
+            batchNumber: p.batchNumber,
+            expiryDate: p.expiryDate,
           };
         }),
       };
@@ -362,19 +431,25 @@ export default function CreateBill() {
         <h1 className="text-2xl font-semibold text-brand-700">
           Create New Bill
         </h1>
-        <button
-          onClick={() => navigate("/billing/all-bills")}
-          className="flex items-center gap-1 px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
-        >
-          <BiArrowFromRight /> View All Bills
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => navigate("/billing/all-bills")}
+            className="flex items-center gap-1 px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
+          >
+            <BiArrowFromRight /> View All Bills
+          </button>
+          <button
+            onClick={() => handleNewCustomProduct()}
+            className="flex items-center gap-1 px-3 py-2 bg-green-100 text-green-700 rounded hover:bg-green-200"
+          >
+            <BiPlusCircle /> Add Custom Product
+          </button>
+        </div>
       </div>
 
       {/* CUSTOMER SECTION */}
-      <div className="mb-8" ref={customerRef}>
-        <label className="block text-lg font-medium mb-2">
-          Customer Details
-        </label>
+      <div className="mb-6" ref={customerRef}>
+        <label className="block text-lg font-medium mb-2">Customer</label>
         <div className="relative">
           <div className="flex items-center border rounded p-2">
             <BiSearch className="text-gray-500 mr-2" />
@@ -392,6 +467,18 @@ export default function CreateBill() {
                 setIgnoreFocusOnce(false);
               }}
             />
+            {selectedCustomer && (
+              <button
+                onClick={() => {
+                  setSelectedCustomer(null);
+                  setCustomerSearch("");
+                }}
+                className="ml-2 text-red-500"
+                title="Clear"
+              >
+                <BiX />
+              </button>
+            )}
           </div>
 
           {customerDropdownOpen && (
@@ -417,12 +504,13 @@ export default function CreateBill() {
                   {loadingCustomer && (
                     <div className="p-3 text-center text-gray-400 text-sm">
                       <BiLoaderAlt className="inline animate-spin mr-1" />
-                      Loading more...
+                      Loading...
                     </div>
                   )}
                   <div ref={customerObserverRef} className="h-4" />
                 </>
               )}
+
               <div
                 className="sticky bottom-0 bg-gray-50 border-t text-blue-600 hover:bg-blue-50 cursor-pointer text-sm text-center py-2"
                 onClick={() => {
@@ -434,7 +522,7 @@ export default function CreateBill() {
                   setCustomerDropdownOpen(false);
                 }}
               >
-                <button>+ New Customer</button>
+                + New Customer
               </div>
             </div>
           )}
@@ -480,7 +568,7 @@ export default function CreateBill() {
       </div>
 
       {/* PRODUCT SECTION */}
-      <div className="mb-8" ref={productRef}>
+      <div className="mb-6" ref={productRef}>
         <label className="block text-lg font-medium mb-2">Add Products</label>
         <div className="relative">
           <div className="flex items-center border rounded p-2">
@@ -493,6 +581,13 @@ export default function CreateBill() {
               onChange={(e) => setProductSearch(e.target.value)}
               onFocus={() => setProductDropdownOpen(true)}
             />
+            <button
+              onClick={handleNewCustomProduct}
+              className="ml-2 text-green-600"
+              title="Add custom product"
+            >
+              <BiPlusCircle />
+            </button>
           </div>
 
           {productDropdownOpen && (
@@ -514,172 +609,297 @@ export default function CreateBill() {
                       className="p-2 hover:bg-gray-100 cursor-pointer text-sm flex justify-between"
                       onClick={() => handleSelectProduct(p)}
                     >
-                      <span>{p.name}</span>
+                      <div>
+                        <div className="font-medium">{p.name}</div>
+                        {p.type === "stock" ? (
+                          <div className="text-xs text-gray-500">
+                            {`${
+                              p.pack ||
+                              (p.unitsPerPack ? `1 x ${p.unitsPerPack}` : "")
+                            } | Batch: ${
+                              p.batchNumber || "No batch no."
+                            } | MRP:  ₹ ${p.price || "No MRP available"}`}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-gray-500">
+                            {`${
+                              p.short_composition1 || "No salt available"
+                            } | ${
+                              p.short_composition2 || "No another salt"
+                            } | ${
+                              p.pack_size_label || "No pack size available"
+                            }`}
+                          </div>
+                        )}
+                      </div>
+
                       {p.type === "stock" ? (
-                        <span className="text-green-600 text-xs">
-                          In Stock ({p.stock})
-                        </span>
+                        <div className="text-green-600 text-xs">
+                          In Stock (
+                          {p.remainingUnits ?? p.stockUnits ?? p.stock ?? 0}{" "}
+                          units)
+                        </div>
                       ) : (
-                        <span className="text-red-500 text-xs">
-                          Not in stock
-                        </span>
+                        <div className="text-red-500 text-xs">Not in stock</div>
                       )}
                     </div>
                   ))}
+
                   {loadingProduct && (
                     <div className="p-3 text-center text-gray-400 text-sm">
                       <BiLoaderAlt className="inline animate-spin mr-1" />
-                      Loading more...
+                      Loading...
                     </div>
                   )}
+
                   <div ref={observerRef} className="h-4" />
                 </>
               )}
+
               <div className="sticky bottom-0 bg-gray-50 border-t text-blue-600 hover:bg-blue-50 cursor-pointer text-sm text-center py-2">
-                <button onClick={handleNewCustomProduct}>+ New Product</button>
+                + Add custom product
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* PRODUCT TABLE */}
+      {/* PRODUCT TABLE - Option A: Clean & Simple */}
       {products.length > 0 && (
         <div className="overflow-x-auto mb-6 border rounded-lg">
           <table className="w-full text-sm border-collapse">
             <thead className="bg-gray-100">
               <tr>
                 <th className="p-2 text-left">Product</th>
-                <th className="p-2 text-left">Batch No</th>
+                <th className="p-2 text-left">Batch</th>
                 <th className="p-2 text-left">Expiry</th>
-                <th className="p-2 text-left">Qty</th>
-                <th className="p-2 text-left">Rate</th>
-                <th className="p-2 text-left">Price</th>
+                <th className="p-2 text-left">Units</th>
+                <th className="p-2 text-left">Packs</th>
+                <th className="p-2 text-left">MRP / Unit</th>
                 <th className="p-2 text-left">Disc%</th>
                 <th className="p-2 text-left">GST%</th>
-                <th className="p-2 text-right">Total</th>
+                <th className="p-2 text-right">Line Total</th>
                 <th className="p-2 text-center">Actions</th>
               </tr>
             </thead>
+
             <tbody>
-              {products.map((p, i) => (
-                <tr key={i} className="border-t">
-                  <td className="p-2">
-                    <input
-                      className="border rounded p-1 w-full"
-                      value={p.name}
-                      onChange={(e) =>
-                        updateProductField(i, "name", e.target.value)
-                      }
-                    />
-                  </td>
-                  <td className="p-2">
-                    <input
-                      className="border rounded p-1 w-full"
-                      value={p.batchNumber}
-                      onChange={(e) =>
-                        updateProductField(i, "batchNumber", e.target.value)
-                      }
-                    />
-                  </td>
-                  <td className="p-2">
-                    <input
-                      type="date"
-                      className="border rounded p-1 w-full"
-                      value={p.expiryDate}
-                      onChange={(e) =>
-                        updateProductField(i, "expiryDate", e.target.value)
-                      }
-                    />
-                  </td>
-                  <td className="p-2 w-20">
-                    <input
-                      type="number"
-                      className="border rounded p-1 w-full text-center"
-                      value={p.quantitySold}
-                      onChange={(e) =>
-                        updateProductField(
-                          i,
-                          "quantitySold",
-                          Number(e.target.value)
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="p-2 w-24">
-                    <input
-                      type="number"
-                      className="border rounded p-1 w-full text-center"
-                      value={p?.costPrice}
-                      onChange={(e) =>
-                        updateProductField(
-                          i,
-                          "costPrice",
-                          Number(e.target.value)
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="p-2 w-24">
-                    <input
-                      type="number"
-                      className="border rounded p-1 w-full text-center"
-                      value={p.price}
-                      onChange={(e) =>
-                        updateProductField(i, "price", Number(e.target.value))
-                      }
-                    />
-                  </td>
-                  <td className="p-2 w-24">
-                    <input
-                      type="number"
-                      className="border rounded p-1 w-full text-center"
-                      value={p.discount}
-                      onChange={(e) =>
-                        updateProductField(
-                          i,
-                          "discount",
-                          Number(e.target.value)
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="p-2 w-24">
-                    <input
-                      type="number"
-                      className="border rounded p-1 w-full text-center"
-                      value={p.gst}
-                      onChange={(e) =>
-                        updateProductField(i, "gst", Number(e.target.value))
-                      }
-                    />
-                  </td>
-                  <td className="p-2 text-right font-semibold">
-                    ₹{p.totalAmount.toFixed(2)}
-                  </td>
-                  <td className="p-2 text-center">
-                    <button
-                      onClick={() => removeProduct(i)}
-                      className="text-red-600 hover:text-red-800 text-sm"
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {products.map((p, i) => {
+                const isStock = p.type === "stock";
+                const unitsPerPack = Number(p.unitsPerPack || 1);
+                const packs =
+                  unitsPerPack > 0
+                    ? Number(p.quantitySold || 0) / unitsPerPack
+                    : 0;
+                return (
+                  <tr key={i} className="border-t">
+                    {/* Product name */}
+                    <td className="p-2">
+                      <input
+                        className="border rounded p-1 w-full"
+                        value={p.name}
+                        onChange={(e) =>
+                          updateProductField(i, "name", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    {/* Batch */}
+                    <td className="p-2 w-36">
+                      <input
+                        className="border rounded p-1 w-full"
+                        value={p.batchNumber || ""}
+                        onChange={(e) =>
+                          updateProductField(i, "batchNumber", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    {/* Expiry */}
+                    <td className="p-2 w-36">
+                      <input
+                        type="date"
+                        className="border rounded p-1 w-full"
+                        value={p.expiryDate || ""}
+                        onChange={(e) =>
+                          updateProductField(i, "expiryDate", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    {/* Units (editable) */}
+                    <td className="p-2 w-28">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.quantitySold ?? ""}
+                        onChange={(e) => {
+                          const units = Number(e.target.value || 0);
+                          updateProductField(i, "quantitySold", units);
+                        }}
+                      />
+                      {/* optional remaining hint */}
+                      {p.remainingUnits !== undefined && (
+                        <div className="text-xs text-gray-400 mt-1">
+                          avail: {p.remainingUnits} units
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Packs (auto, read-only) */}
+                    <td className="p-2 text-center w-28">
+                      {isStock ? (
+                        // STOCK → auto-calculated packs
+                        <span>
+                          {isFinite(packs) ? packs.toFixed(2) : "0.00"}
+                        </span>
+                      ) : (
+                        // CUSTOM / MASTER → packs is independent editable field
+                        <input
+                          type="number"
+                          min="0"
+                          className="border rounded p-1 w-full text-center"
+                          value={p.packs ?? ""}
+                          onChange={(e) => {
+                            const val = Number(e.target.value || 0);
+                            updateProductField(i, "packs", val);
+                          }}
+                        />
+                      )}
+                    </td>
+
+                    {/* Price per unit (read-only for stock, editable for custom/master) */}
+                    <td className="p-2 w-36">
+                      <input
+                        type="number"
+                        className="border rounded p-1 w-full text-center"
+                        value={Number(p.pricePerUnit || 0)}
+                        onChange={(e) =>
+                          updateProductField(
+                            i,
+                            "pricePerUnit",
+                            Number(e.target.value)
+                          )
+                        }
+                        disabled={isStock}
+                      />
+                    </td>
+
+                    {/* Discount% */}
+                    <td className="p-2 w-28">
+                      <input
+                        type="number"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.discount ?? ""}
+                        onChange={(e) =>
+                          updateProductField(
+                            i,
+                            "discount",
+                            Number(e.target.value)
+                          )
+                        }
+                        disabled={isStock ? false : false}
+                      />
+                    </td>
+
+                    {/* GST% */}
+                    <td className="p-2 w-28">
+                      <input
+                        type="number"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.gst ?? ""}
+                        onChange={(e) =>
+                          updateProductField(i, "gst", Number(e.target.value))
+                        }
+                        disabled={false}
+                      />
+                    </td>
+
+                    {/* Line total (editable) */}
+                    <td className="p-2 text-right font-semibold w-32">
+                      <input
+                        type="number"
+                        className="border rounded p-1 w-full text-right"
+                        value={p.totalAmount ?? ""}
+                        onChange={(e) => {
+                          const newLineTotal = Number(e.target.value || 0);
+
+                          setProducts((prev) =>
+                            prev.map((row, idx) => {
+                              if (idx !== i) return row;
+
+                              const unitPrice = Number(row.pricePerUnit || 0);
+                              const qty = Number(row.quantitySold || 0);
+
+                              let updated = { ...row };
+                              updated.totalAmount = newLineTotal;
+
+                              if (unitPrice > 0 && qty > 0) {
+                                const rawMax = unitPrice * qty;
+
+                                // Prevent invalid high values (cannot exceed actual price)
+                                const cappedLineTotal = Math.min(
+                                  newLineTotal,
+                                  rawMax
+                                );
+
+                                // discount = (1 - (lineTotal / max)) × 100
+                                let discount =
+                                  (1 - cappedLineTotal / rawMax) * 100;
+
+                                // ✔ Never negative
+                                if (discount < 0) discount = 0;
+
+                                // ✔ Never above 100 (extreme case)
+                                if (discount > 100) discount = 100;
+
+                                updated.discount = Number(discount.toFixed(2));
+                                updated.totalAmount = cappedLineTotal;
+                              }
+
+                              return updated;
+                            })
+                          );
+                        }}
+                      />
+                    </td>
+
+                    {/* Actions */}
+                    <td className="p-2 text-center">
+                      <button
+                        onClick={() => removeProduct(i)}
+                        className="text-red-600 hover:text-red-800 text-sm"
+                        title="Remove"
+                      >
+                        <BiX />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
       {/* DOCTOR + PAYMENT */}
-      <div className="grid md:grid-cols-2 gap-3 mb-6">
+      {/* BILLING DATE + DOCTOR + PAYMENT */}
+      <div className="grid md:grid-cols-3 gap-3 mb-6">
+        <input
+          type="date"
+          className="border rounded p-2"
+          value={billingDate}
+          onChange={(e) => setBillingDate(e.target.value)}
+        />
+
         <input
           className="border rounded p-2"
           placeholder="Prescribing Doctor"
           value={prescribingDoctor}
           onChange={(e) => setPrescribingDoctor(e.target.value)}
         />
+
         <select
           className="border rounded p-2"
           value={paymentMode}
@@ -690,6 +910,42 @@ export default function CreateBill() {
           <option>Card</option>
           <option>Other</option>
         </select>
+      </div>
+
+      {/* GRAND TOTAL */}
+      {/* GRAND TOTAL (Editable) */}
+      <div className="flex justify-between items-center mb-4">
+        <div />
+        <div className="text-right">
+          <div className="text-sm text-gray-600 flex items-center gap-2">
+            Total
+            {overrideTotal !== "" && (
+              <span
+                className="text-blue-600 text-xs cursor-pointer"
+                onClick={() => setOverrideTotal("")}
+              >
+                reset
+              </span>
+            )}
+          </div>
+          <div className="relative">
+            <input
+              type="number"
+              className="border rounded p-2 text-right text-xl font-bold w-40"
+              value={
+                overrideTotal !== ""
+                  ? overrideTotal
+                  : computeGrandTotal().toFixed(2)
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                setOverrideTotal(val); // user overrides total
+              }}
+              disabled
+            />
+            <span className="absolute top-2 left-2 text-lg">₹</span>
+          </div>
+        </div>
       </div>
 
       {/* CREATE BILL */}

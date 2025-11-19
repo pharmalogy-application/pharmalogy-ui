@@ -1,52 +1,57 @@
-import { useState, useEffect, useRef } from "react";
+// src/pages/Purchases/AddPurchase.jsx
+import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import {
   BiSearch,
-  BiLoaderAlt,
   BiArrowFromRight,
+  BiPlusCircle,
   BiCopy,
+  BiLoaderAlt,
+  BiX,
 } from "react-icons/bi";
 import { useNavigate } from "react-router-dom";
 
 const API_BASE = "/api";
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 12;
+const PACK_TYPE_OPTIONS = ["Strip", "Bottle", "Tube", "Box", "Packet", "Unit"];
 
-const AddPurchasePage = () => {
+export default function AddPurchasePage() {
   const navigate = useNavigate();
 
+  /* ---------------- bill metadata ---------------- */
   const [bill, setBill] = useState({
     supplierName: "",
     invoiceNumber: "",
-    purchasedDate: new Date().toISOString().split("T")[0],
+    purchasedDate: "",
     paymentStatus: "PENDING",
   });
 
   const [saving, setSaving] = useState(false);
 
-  /* ---------------- Product Search ---------------- */
+  /* ---------------- product list rows ---------------- */
+  const [products, setProducts] = useState([]);
+
+  /* ---------------- product search / dropdown ---------------- */
   const [productSearch, setProductSearch] = useState("");
   const [productResults, setProductResults] = useState([]);
-  const [loadingProduct, setLoadingProduct] = useState(false);
   const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+  const [loadingProduct, setLoadingProduct] = useState(false);
+  const productRef = useRef(null);
+  const cancelSource = useRef(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const observerRef = useRef(null);
-  const productRef = useRef(null);
-  const cancelSource = useRef(null);
 
-  const [products, setProducts] = useState([]);
-
-  /* ---------------- Click Outside Close ---------------- */
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (productRef.current && !productRef.current.contains(e.target))
+    const handleClick = (e) => {
+      if (productRef.current && !productRef.current.contains(e.target)) {
         setProductDropdownOpen(false);
+      }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
-  /* ---------------- Product Search (Infinite) ---------------- */
   useEffect(() => {
     if (productSearch.trim().length < 2) {
       setProductResults([]);
@@ -55,49 +60,58 @@ const AddPurchasePage = () => {
       return;
     }
 
-    const delay = setTimeout(() => {
+    const t = setTimeout(() => {
       setPage(1);
       setHasMore(true);
       setProductResults([]);
       fetchProducts(1, true);
-    }, 400);
+    }, 300);
 
-    return () => clearTimeout(delay);
+    return () => clearTimeout(t);
   }, [productSearch]);
 
-  const fetchProducts = async (pageToFetch = 1, isFresh = false) => {
+  const handleNumberInput = (index, field, rawValue) => {
+    // Allow empty string
+    const value = rawValue === "" ? "" : Number(rawValue);
+
+    updateProductField(index, field, value);
+  };
+
+  const fetchProducts = async (pageToFetch = 1, fresh = false) => {
     if (loadingProduct) return;
-    if (!hasMore && !isFresh) return;
+    if (!hasMore && !fresh) return;
 
     try {
       setLoadingProduct(true);
       if (cancelSource.current) cancelSource.current.cancel();
       cancelSource.current = axios.CancelToken.source();
 
-      const { data } = await axios.get(`${API_BASE}/products/masterProducts`, {
+      // Use the endpoint your backend exposes for product search
+      const res = await axios.get(`${API_BASE}/products/masterProducts`, {
         params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
         withCredentials: true,
         cancelToken: cancelSource.current.token,
       });
 
-      const list = data?.data || [];
-      setProductResults((prev) => (isFresh ? list : [...prev, ...list]));
+      const list = res.data?.data || [];
+      const mapped = list.map((p) => ({ ...p, type: "stock" }));
+
+      setProductResults((prev) => (fresh ? mapped : [...prev, ...mapped]));
       setHasMore(list.length >= PAGE_SIZE);
       setProductDropdownOpen(true);
     } catch (err) {
-      if (!axios.isCancel(err)) console.error("Product fetch failed:", err);
+      if (!axios.isCancel(err)) console.error("Product search failed:", err);
     } finally {
       setLoadingProduct(false);
     }
   };
 
-  /* Infinite Scroll Observer */
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
         const first = entries[0];
         if (first.isIntersecting && hasMore && !loadingProduct) {
-          setPage((prev) => prev + 1);
+          setPage((p) => p + 1);
         }
       },
       { threshold: 1 }
@@ -109,54 +123,9 @@ const AddPurchasePage = () => {
 
   useEffect(() => {
     if (page > 1) fetchProducts(page);
-  }, [page]);
+  }, [page]); // eslint-disable-line
 
-  /* ---------------- Product Add / Edit ---------------- */
-  const handleSelectProduct = (p) => {
-    const newItem = {
-      name: p.name,
-      hsnCode: p.hsnCode || "",
-      manufacturerName: p.manufacturerName || "",
-      batchNo: "",
-      pack: p.pack || p.packSize || "",
-      qnty: 1,
-      rate: Number(p.price) || 0,
-      retailPrice: Number(p.retailPrice) || Number(p.price) || 0,
-      discountPercent: 0,
-      scheme: "",
-      cgstPercent: 2.5,
-      sgstPercent: 2.5,
-      expiryDate: "",
-      amount: Number(p.price) || 0,
-    };
-    setProducts((prev) => [...prev, newItem]);
-    setProductDropdownOpen(false);
-    setProductSearch("");
-  };
-
-  const handleAddCustomProduct = () => {
-    setProducts((prev) => [
-      ...prev,
-      {
-        name: "",
-        hsnCode: "",
-        manufacturerName: "",
-        batchNo: "",
-        pack: "",
-        qnty: 1,
-        rate: 0,
-        retailPrice: 0,
-        discountPercent: 0,
-        scheme: "",
-        cgstPercent: 2.5,
-        sgstPercent: 2.5,
-        expiryDate: "",
-        amount: 0,
-      },
-    ]);
-    setProductDropdownOpen(false);
-    setProductSearch("");
-  };
+  /* ---------------- product row helpers ---------------- */
 
   const addBlankRow = () => {
     setProducts((prev) => [
@@ -166,16 +135,18 @@ const AddPurchasePage = () => {
         hsnCode: "",
         manufacturerName: "",
         batchNo: "",
-        pack: "",
-        qnty: 1,
-        rate: 0,
-        retailPrice: 0,
+        packType: "Strip",
+        qnty: 1, // packsQuantity (sent)
+        unitsPerPack: 1, // UI-only (not sent)
+        pack: "1x1", // auto
+        rate: 0, // cost per pack
+        retailPrice: 0, // MRP per pack
         discountPercent: 0,
         scheme: "",
-        cgstPercent: 2.5,
-        sgstPercent: 2.5,
+        cgstPercent: 0,
+        sgstPercent: 0,
         expiryDate: "",
-        amount: 0,
+        amount: 0, // qnty * rate
       },
     ]);
   };
@@ -183,20 +154,125 @@ const AddPurchasePage = () => {
   const copyAndAddRow = () => {
     if (products.length === 0) return addBlankRow();
     const last = products[products.length - 1];
-    setProducts((prev) => [...prev, { ...last, batchNo: "", expiryDate: "" }]);
+    setProducts((prev) => [
+      ...prev,
+      { ...last, batchNo: "", expiryDate: "", amount: 0 },
+    ]);
   };
 
+  const addProductFromSearch = (p) => {
+    // derive unitsPerPack from product pack or subUnits
+    const unitsPerPack =
+      Number(p.subUnits) ||
+      Number(p.unitsPerPack) ||
+      Number((p.pack && String(p.pack).split("x")[1]) || 1);
+
+    // packs purchased default: packsQuantity or 1
+    const packsQuantity = Number(
+      p.packsQuantity ?? p.stockPacks ?? p.stock ?? 1
+    );
+
+    // rate (cost per pack) prefer costPrice then rate
+    const rate = Number(p.costPrice ?? p.rate ?? 0);
+
+    // retailPrice (MRP per pack) prefer price field
+    const retailPrice = Number(p.price ?? p.retailPrice ?? 0);
+
+    // amount = qnty * rate (cost total)
+    const amount = Number((packsQuantity * rate).toFixed(2));
+
+    const newRow = {
+      name: p.name || "",
+      hsnCode: p.hsnCode || "",
+      manufacturerName: p.manufacturer || "",
+      batchNo: p.batchNumber || "",
+      packType: p.packType || "Strip",
+      qnty: packsQuantity,
+      unitsPerPack: Number(unitsPerPack), // UI-only
+      pack: `1x${unitsPerPack}`,
+      rate,
+      retailPrice,
+      discountPercent: Number(p.discountPercentage || 0),
+      scheme: p.scheme || "",
+      cgstPercent: Number(p.cgstPercent || 0),
+      sgstPercent: Number(p.sgstPercent || 0),
+      expiryDate: p.expiryDate ? p.expiryDate.split("T")[0] : "",
+      amount,
+    };
+
+    setProducts((prev) => [...prev, newRow]);
+    setProductSearch("");
+    setProductDropdownOpen(false);
+  };
+
+  const handleNewCustomRow = () => {
+    setProducts((prev) => [
+      ...prev,
+      {
+        name: "",
+        hsnCode: "",
+        manufacturerName: "",
+        batchNo: "",
+        packType: "Strip",
+        qnty: 1,
+        unitsPerPack: 1,
+        pack: "1x1",
+        rate: 0,
+        retailPrice: 0,
+        discountPercent: 0,
+        scheme: "",
+        cgstPercent: 0,
+        sgstPercent: 0,
+        expiryDate: "",
+        amount: 0,
+      },
+    ]);
+    setProductDropdownOpen(false);
+    setProductSearch("");
+  };
+
+  /**
+   * updateProductField:
+   * - index: row index
+   * - field: field name being updated
+   * - value: raw value (caller passes parsed numbers for numeric fields)
+   *
+   * Behavior:
+   * - pack is auto-generated from unitsPerPack (UI-only)
+   * - amount = qnty * rate
+   * - pricePerUnit display = retailPrice / unitsPerPack (NOT sent)
+   */
   const updateProductField = (index, field, value) => {
     setProducts((prev) =>
       prev.map((p, i) => {
-        if (i === index) {
-          const updated = { ...p, [field]: value };
-          const amount =
-            (Number(updated.qnty) || 0) * (Number(updated.rate) || 0);
-          updated.amount = Number(amount.toFixed(2));
-          return updated;
+        if (i !== index) return p;
+
+        const updated = { ...p, [field]: value };
+
+        // Allow empty value without converting to zero
+        const safe = (v) => (v === "" ? "" : Number(v));
+
+        updated.qnty = safe(updated.qnty);
+        updated.unitsPerPack = safe(updated.unitsPerPack);
+        updated.rate = safe(updated.rate);
+        updated.retailPrice = safe(updated.retailPrice);
+        updated.discountPercent = safe(updated.discountPercent);
+        updated.cgstPercent = safe(updated.cgstPercent);
+        updated.sgstPercent = safe(updated.sgstPercent);
+
+        // Pack auto
+        if (updated.unitsPerPack !== "") {
+          updated.pack = `1x${updated.unitsPerPack}`;
         }
-        return p;
+
+        // Amount only compute when both values exist
+        if (updated.qnty !== "" && updated.rate !== "") {
+          updated.amount = Number((updated.qnty * updated.rate).toFixed(2));
+        } else {
+          updated.amount = "";
+        }
+
+        return updated;
       })
     );
   };
@@ -204,20 +280,58 @@ const AddPurchasePage = () => {
   const removeProduct = (index) =>
     setProducts((prev) => prev.filter((_, i) => i !== index));
 
-  const totalAmount = products.reduce(
-    (sum, p) => sum + (Number(p.amount) || 0),
-    0
-  );
-
   /* ---------------- Save Purchase ---------------- */
-  const handleSavePurchase = async () => {
-    if (!bill.supplierName.trim()) return alert("Enter supplier name");
-    if (products.length === 0) return alert("Add at least one product");
+  const computeTotalAmount = () =>
+    products.reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
+  const handleSavePurchase = async () => {
+    if (!bill.supplierName?.trim()) {
+      return alert("Supplier name is required");
+    }
+    if (!products.length) return alert("Add at least one product");
+
+    // validation
+    for (let i = 0; i < products.length; i++) {
+      const r = products[i];
+      if (!r.name || !String(r.name).trim())
+        return alert(`Product name required in row ${i + 1}`);
+      if (Number(r.qnty) <= 0)
+        return alert(`Invalid pack quantity in row ${i + 1}`);
+      if (Number(r.unitsPerPack) <= 0)
+        return alert(`Invalid units per pack in row ${i + 1}`);
+      if (Number(r.rate) < 0) return alert(`Invalid rate in row ${i + 1}`);
+    }
+
+    // Prepare payload exactly as backend expects (Option A):
+    // - send pack: "1x{unitsPerPack}" and qnty (packs)
+    // - do NOT send unitsPerPack/subUnits or pricePerUnit
     const payload = {
-      ...bill,
-      items: products,
-      totalAmount,
+      supplierName: bill.supplierName,
+      invoiceNumber: bill.invoiceNumber,
+      purchasedDate: bill.purchasedDate || undefined,
+      paymentStatus: bill.paymentStatus || "PENDING",
+      items: products.map((p) => ({
+        name: p.name,
+        hsnCode: p.hsnCode,
+        manufacturerName: p.manufacturerName,
+        batchNo: p.batchNo,
+        expiryDate: p.expiryDate || "",
+        rate: Number(p.rate || 0),
+        retailPrice: Number(p.retailPrice || 0),
+        discountPercent: Number(p.discountPercent || 0),
+        scheme: p.scheme || "",
+        cgstPercent: Number(p.cgstPercent || 0),
+        sgstPercent: Number(p.sgstPercent || 0),
+
+        // canonical pack/unit fields (only pack + qnty)
+        packType: p.packType || "Strip",
+        qnty: Number(p.qnty || 0),
+        pack: p.pack || `1x${Number(p.unitsPerPack || 1)}`,
+
+        // amount optional (controller will fallback to qnty * rate)
+        amount: Number(p.amount || Number((p.qnty || 0) * (p.rate || 0))),
+      })),
+      totalAmount: computeTotalAmount(),
     };
 
     try {
@@ -225,6 +339,7 @@ const AddPurchasePage = () => {
       await axios.post(`${API_BASE}/purchase-bills/add`, payload, {
         withCredentials: true,
       });
+
       alert("✅ Purchase added successfully!");
       navigate("/purchases/all");
     } catch (err) {
@@ -241,12 +356,26 @@ const AddPurchasePage = () => {
       {/* Header */}
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-semibold text-brand-700">Add Purchase</h1>
-        <button
-          onClick={() => navigate("/purchases/all")}
-          className="flex items-center gap-1 px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
-        >
-          <BiArrowFromRight /> View All Purchases
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => navigate("/purchases/all")}
+            className="flex items-center gap-2 px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
+          >
+            <BiArrowFromRight /> View All Purchases
+          </button>
+          <button
+            onClick={addBlankRow}
+            className="flex items-center gap-2 px-3 py-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+          >
+            <BiPlusCircle /> Add Row
+          </button>
+          <button
+            onClick={copyAndAddRow}
+            className="flex items-center gap-2 px-3 py-2 bg-green-100 text-green-700 rounded hover:bg-green-200"
+          >
+            <BiCopy /> Copy Row
+          </button>
+        </div>
       </div>
 
       {/* Supplier Info */}
@@ -288,8 +417,10 @@ const AddPurchasePage = () => {
       </div>
 
       {/* Product Search */}
-      <div className="mb-2 relative" ref={productRef}>
-        <label className="block text-lg font-medium mb-2">Add Products</label>
+      <div className="mb-3 relative" ref={productRef}>
+        <label className="block text-lg font-medium mb-2">
+          Add Products (search or add custom)
+        </label>
         <div className="flex items-center border rounded p-2">
           <BiSearch className="text-gray-500 mr-2" />
           <input
@@ -298,17 +429,27 @@ const AddPurchasePage = () => {
             className="flex-1 outline-none"
             value={productSearch}
             onChange={(e) => setProductSearch(e.target.value)}
-            onFocus={() => setProductDropdownOpen(true)}
+            onFocus={() => {
+              if (productSearch.trim().length >= 2)
+                setProductDropdownOpen(true);
+            }}
           />
+          <button
+            onClick={handleNewCustomRow}
+            className="ml-2 text-green-700"
+            title="Add custom product"
+          >
+            <BiPlusCircle />
+          </button>
         </div>
 
         {productDropdownOpen && (
           <div className="absolute w-full mt-1 bg-white border rounded shadow-lg max-h-64 overflow-y-auto z-20">
             {productResults.length === 0 && !loadingProduct ? (
               <div className="p-3 text-center text-gray-500 text-sm">
-                {productSearch.length < 2
-                  ? "Start typing to search..."
-                  : "No products found"}
+                {productSearch.trim().length < 2
+                  ? "Type at least 2 characters to search."
+                  : "No products found."}
               </div>
             ) : (
               <>
@@ -316,166 +457,304 @@ const AddPurchasePage = () => {
                   <div
                     key={`${p._id}-${idx}`}
                     className="p-2 hover:bg-gray-100 cursor-pointer text-sm flex justify-between"
-                    onClick={() => handleSelectProduct(p)}
+                    onClick={() => addProductFromSearch(p)}
                   >
-                    <span>{p.name}</span>
-                    <span className="text-gray-500 text-xs">
-                      {p.manufacturerName || ""}
-                    </span>
+                    <div>
+                      <div className="font-medium">{p.name}</div>
+                      <div className="text-xs text-gray-500">
+                        {p.pack ||
+                          (p.unitsPerPack ? `1 x ${p.unitsPerPack}` : "")}
+                      </div>
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      In Stock:{" "}
+                      {p.remainingUnits ?? p.stockUnits ?? p.stock ?? 0} units
+                    </div>
                   </div>
                 ))}
+
                 {loadingProduct && (
                   <div className="p-3 text-center text-gray-400 text-sm">
                     <BiLoaderAlt className="inline animate-spin mr-1" />
-                    Loading more...
+                    Loading...
                   </div>
                 )}
-                <div ref={observerRef} className="h-4" />
+
+                <div ref={observerRef} className="h-3" />
               </>
             )}
+
             <div
               className="sticky bottom-0 bg-gray-50 border-t text-blue-600 hover:bg-blue-50 cursor-pointer text-sm text-center py-2"
-              onClick={handleAddCustomProduct}
+              onClick={() => {
+                handleNewCustomRow();
+                setProductDropdownOpen(false);
+              }}
             >
-              + Add Custom Product
+              + Add custom product
             </div>
           </div>
         )}
       </div>
 
-      {/* Product Table */}
+      {/* Products Table */}
       {products.length > 0 && (
-        <div className="overflow-x-auto mb-6 border rounded-lg">
+        <div className="mb-6 overflow-x-auto border rounded-lg">
           <table className="w-full text-sm border-collapse">
-            <thead className="bg-gray-100">
+            <thead className="bg-gray-100 whitespace-nowrap">
               <tr>
                 <th className="p-2 text-left">Product</th>
                 <th className="p-2 text-left">HSN</th>
-                <th className="p-2 text-left">Manufacturer</th>
+                <th className="p-2 text-left">Mfr.</th>
                 <th className="p-2 text-left">Batch</th>
                 <th className="p-2 text-left">Pack</th>
-                <th className="p-2 text-left">Qty</th>
-                <th className="p-2 text-left">Rate</th>
+                <th className="p-2 text-left">Packs</th>
+                <th className="p-2 text-left">Units/Pack</th>
+                <th className="p-2 text-left">Units</th>
+                <th className="p-2 text-left">Rate/Pack</th>
                 <th className="p-2 text-left">MRP</th>
-                <th className="p-2 text-left">Discount %</th>
-                <th className="p-2 text-left">Scheme</th>
-                <th className="p-2 text-left">CGST %</th>
-                <th className="p-2 text-left">SGST %</th>
+                <th className="p-2 text-left">Unit ₹</th>
+                <th className="p-2 text-left">Disc%</th>
+                <th className="p-2 text-left">CGST%</th>
+                <th className="p-2 text-left">SGST%</th>
                 <th className="p-2 text-left">Expiry</th>
                 <th className="p-2 text-right">Amount</th>
-                <th className="p-2 text-center">Actions</th>
+                <th className="p-2 text-center">X</th>
               </tr>
             </thead>
+
             <tbody>
-              {products.map((p, i) => (
-                <tr key={i} className="border-t">
-                  {[
-                    "name",
-                    "hsnCode",
-                    "manufacturerName",
-                    "batchNo",
-                    "pack",
-                  ].map((f) => (
-                    <td key={f} className="p-2">
+              {products.map((p, i) => {
+                const unitsPerPack = Number(p.unitsPerPack || 1);
+                const totalUnits = Number(p.qnty || 0) * unitsPerPack;
+                const pricePerUnitDisplay =
+                  unitsPerPack > 0
+                    ? Number(
+                        (Number(p.retailPrice || 0) / unitsPerPack).toFixed(4)
+                      )
+                    : 0;
+                return (
+                  <tr key={i} className="border-t">
+                    <td
+                      className="p-2"
+                      style={{
+                        width: "auto",
+                        minWidth: "200px",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       <input
                         className="border rounded p-1 w-full"
-                        value={p[f]}
+                        style={{ width: "100%" }}
+                        value={p.name}
                         onChange={(e) =>
-                          updateProductField(i, f, e.target.value)
+                          updateProductField(i, "name", e.target.value)
                         }
                       />
                     </td>
-                  ))}
-                  {[
-                    ["qnty", "number"],
-                    ["rate", "number"],
-                    ["retailPrice", "number"],
-                    ["discountPercent", "number"],
-                    ["scheme", "text"],
-                    ["cgstPercent", "number"],
-                    ["sgstPercent", "number"],
-                  ].map(([f, type]) => (
-                    <td key={f} className="p-2 w-24">
+
+                    <td className="p-2 w-20">
                       <input
-                        type={type}
-                        className="border rounded p-1 w-full text-center"
-                        value={p[f]}
+                        className="border rounded p-1 w-full"
+                        value={p.hsnCode || ""}
                         onChange={(e) =>
-                          updateProductField(i, f, e.target.value)
+                          updateProductField(i, "hsnCode", e.target.value)
                         }
                       />
                     </td>
-                  ))}
-                  <td className="p-2">
-                    <input
-                      type="date"
-                      className="border rounded p-1 w-full"
-                      value={p.expiryDate}
-                      onChange={(e) =>
-                        updateProductField(i, "expiryDate", e.target.value)
-                      }
-                    />
-                  </td>
-                  <td className="p-2 text-right font-semibold">
-                    ₹{p.amount.toFixed(2)}
-                  </td>
-                  <td className="p-2 text-center">
-                    <button
-                      onClick={() => removeProduct(i)}
-                      className="text-red-600 hover:text-red-800 text-sm"
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
+
+                    <td className="p-2 w-36">
+                      <input
+                        className="border rounded p-1 w-full"
+                        value={p.manufacturerName || ""}
+                        onChange={(e) =>
+                          updateProductField(
+                            i,
+                            "manufacturerName",
+                            e.target.value
+                          )
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-28">
+                      <input
+                        className="border rounded p-1 w-full"
+                        value={p.batchNo || ""}
+                        onChange={(e) =>
+                          updateProductField(i, "batchNo", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-28">
+                      <select
+                        className="border rounded p-1 w-full"
+                        value={p.packType || "Strip"}
+                        onChange={(e) =>
+                          updateProductField(i, "packType", e.target.value)
+                        }
+                      >
+                        {PACK_TYPE_OPTIONS.map((opt) => (
+                          <option value={opt} key={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+
+                    <td className="p-2 w-24">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.qnty === "" ? "" : p.qnty}
+                        onChange={(e) =>
+                          handleNumberInput(i, "qnty", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-24">
+                      <input
+                        type="number"
+                        min="1"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.unitsPerPack === "" ? "" : p.unitsPerPack}
+                        onChange={(e) =>
+                          handleNumberInput(i, "unitsPerPack", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-24 text-center">{totalUnits}</td>
+
+                    <td className="p-2 w-28">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.rate === "" ? "" : p.rate}
+                        onChange={(e) =>
+                          handleNumberInput(i, "rate", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-28">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.retailPrice === "" ? "" : p.retailPrice}
+                        onChange={(e) =>
+                          handleNumberInput(i, "retailPrice", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    {/* Price per unit is display-only and auto-calculated */}
+                    <td className="p-2 w-28 text-center">
+                      {Number(pricePerUnitDisplay || 0).toFixed(4)}
+                    </td>
+
+                    <td className="p-2 w-20">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={
+                          p.discountPercent === "" ? "" : p.discountPercent
+                        }
+                        onChange={(e) =>
+                          handleNumberInput(
+                            i,
+                            "discountPercent",
+                            e.target.value
+                          )
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-20">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.cgstPercent === "" ? "" : p.cgstPercent}
+                        onChange={(e) =>
+                          handleNumberInput(i, "cgstPercent", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-20">
+                      <input
+                        type="number"
+                        min="0"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.cgstPercent === "" ? "" : p.cgstPercent}
+                        onChange={(e) =>
+                          handleNumberInput(i, "cgstPercent", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 w-32">
+                      <input
+                        type="date"
+                        className="border rounded p-1 w-full"
+                        value={p.expiryDate || ""}
+                        onChange={(e) =>
+                          updateProductField(i, "expiryDate", e.target.value)
+                        }
+                      />
+                    </td>
+
+                    <td className="p-2 text-right font-semibold w-28">
+                      ₹{Number(p.amount || 0).toFixed(2)}
+                    </td>
+
+                    <td className="p-2 text-center w-20">
+                      <button
+                        onClick={() => removeProduct(i)}
+                        className="text-red-600 hover:text-red-800"
+                      >
+                        <BiX />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
 
           <div className="text-right font-semibold p-3 bg-gray-50">
-            Total: ₹{totalAmount.toFixed(2)}
+            Total: ₹{computeTotalAmount().toFixed(2)}
           </div>
         </div>
       )}
 
-      {/* Quick Add Buttons - Below Table */}
-      {products.length > 0 && (
-        <div className="flex gap-3 mb-6">
-          <button
-            onClick={addBlankRow}
-            className="px-3 py-1.5 text-sm rounded bg-blue-100 text-blue-700 hover:bg-blue-200"
-          >
-            + Add Blank Row
-          </button>
-          <button
-            onClick={copyAndAddRow}
-            className="flex items-center gap-1 px-3 py-1.5 text-sm rounded bg-green-100 text-green-700 hover:bg-green-200"
-          >
-            <BiCopy size={14} /> Copy & Add Row
-          </button>
-        </div>
-      )}
-
       {/* Save */}
-      <button
-        onClick={handleSavePurchase}
-        disabled={saving}
-        className={`w-full py-3 rounded text-white font-medium transition-all duration-150 ${
-          saving
-            ? "bg-gray-400 cursor-not-allowed"
-            : "bg-brand-600 hover:bg-brand-700"
-        }`}
-      >
-        {saving ? (
-          <span className="flex items-center justify-center gap-2">
-            <BiLoaderAlt className="animate-spin" /> Saving Purchase...
-          </span>
-        ) : (
-          "Save Purchase"
-        )}
-      </button>
+      <div className="mb-8">
+        <button
+          onClick={handleSavePurchase}
+          disabled={saving}
+          className={`w-full py-3 rounded text-white font-medium transition-all duration-150 ${
+            saving
+              ? "bg-gray-400 cursor-not-allowed"
+              : "bg-brand-600 hover:bg-brand-700"
+          }`}
+        >
+          {saving ? (
+            <span className="flex items-center justify-center gap-2">
+              <BiLoaderAlt className="animate-spin" /> Saving Purchase...
+            </span>
+          ) : (
+            "Save Purchase"
+          )}
+        </button>
+      </div>
     </div>
   );
-};
-
-export default AddPurchasePage;
+}
