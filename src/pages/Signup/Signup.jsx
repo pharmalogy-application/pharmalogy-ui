@@ -41,7 +41,6 @@ const Signup = () => {
         "/api/auth/register-enterprise-admin",
         formData
       );
-      console.log(response.status);
       if (response.status === 201) {
         setStep("otp");
         setTimer(120); // 2 min

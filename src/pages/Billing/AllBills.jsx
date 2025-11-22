@@ -508,7 +508,6 @@ const AllBills = () => {
                                                 {p.name ||
                                                   p.product?.name ||
                                                   "-"}
-                                                {console.log(p)}
                                               </td>
                                               <td className="p-2">
                                                 {p.quantitySold} Units

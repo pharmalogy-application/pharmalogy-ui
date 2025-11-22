@@ -254,27 +254,26 @@ export default function CreateBill() {
       type: isStock ? "stock" : p.type || "master",
       productId: p._id || null,
 
-      // display fields
       name: p.name || "",
       batchNumber: p.batchNumber || "",
       expiryDate: p.expiryDate ? p.expiryDate.split("T")[0] : "",
       gst: Number(p.gstPercentage || p.gst || 0),
       discount: discountValue,
 
-      // inventory info
       unitsPerPack: Number(unitsPerPack),
       remainingUnits: Number(p.remainingUnits ?? p.stockUnits ?? 0),
 
-      // selling
+      // selling (existing)
       pricePerUnit: Number(unitPrice),
       quantitySold: qty,
 
-      // total
+      // NEW FIELD: costPrice (pack-level)
+      costPrice: isStock ? Number(p.costPrice || 0) : 0, // master/custom user will fill
+
+      // computed
       totalAmount: lineTotal,
 
-      // custom/master packs input
       packs: isStock ? undefined : 1,
-
       isStock,
     };
 
@@ -300,7 +299,8 @@ export default function CreateBill() {
         gst: 0,
         unitsPerPack: 1,
         packs: 1,
-        totalAmount: 0, // will update when pricePerUnit is set
+        costPrice: 0, // <-- REQUIRED for correct per-unit calculation
+        totalAmount: 0,
       },
     ]);
     setProductDropdownOpen(false);
@@ -308,37 +308,44 @@ export default function CreateBill() {
   };
 
   /* ---------------- Update product inline ---------------- */
-  const updateProductField = (index, field, value) => {
+  const updateProductField = (index, field, rawValue) => {
     setProducts((prev) =>
       prev.map((p, i) => {
         if (i !== index) return p;
-        const updated = { ...p, [field]: value };
 
-        // ensure numeric normalization
-        updated.quantitySold = Number(updated.quantitySold || 0);
-        updated.pricePerUnit = Number(
-          updated.pricePerUnit || updated.price || 0
-        );
-        updated.discount = Number(updated.discount || 0);
-        updated.gst = Number(updated.gst || 0);
+        const updated = { ...p, [field]: rawValue };
 
-        // if user edited price (per pack) for custom/master item and there's unitsPerPack,
-        // keep pricePerUnit in sync only for custom/master items
-        if (p.type !== "stock" && field === "price") {
-          // if they provide price (pack price), compute unit price fallback: price / unitsPerPack
-          if (Number(updated.unitsPerPack) > 0) {
-            updated.pricePerUnit =
-              Number(updated.price) / Number(updated.unitsPerPack);
-          } else {
-            updated.pricePerUnit =
-              Number(updated.price) || updated.pricePerUnit;
+        // Convert to numbers ONLY for calculations — use 0 if empty
+        const qty = Number(updated.quantitySold || 0);
+        const unitPrice = Number(updated.pricePerUnit || 0);
+        const discount = Number(updated.discount || 0);
+
+        const discountFactor = 1 - discount / 100;
+
+        // --- Calculate cost price per unit (display-only) ---
+        // --- Recalculate unitsPerPack when quantitySold or packs update ---
+        if (field === "quantitySold" || field === "packs") {
+          const qty = Number(updated.quantitySold || 0);
+          const packs = Number(updated.packs || 1);
+
+          if (packs > 0) {
+            updated.unitsPerPack = qty / packs; // ✔ derive units per pack automatically
           }
         }
 
-        // recalc line amount: unitPrice * units * (1 - discount/100)
-        const unitPrice = Number(updated.pricePerUnit || 0);
-        const qty = Number(updated.quantitySold || 0);
-        const discountFactor = 1 - Number(updated.discount || 0) / 100;
+        // --- Calculate cost price per unit (display-only) ---
+        if (
+          field === "unitsPerPack" ||
+          field === "costPrice" ||
+          field === "quantitySold" ||
+          field === "packs"
+        ) {
+          const units = Number(updated.unitsPerPack || 1);
+          const cost = Number(updated.costPrice || 0);
+          updated.costPricePerUnit =
+            units > 0 ? Number((cost / units).toFixed(4)) : 0;
+        }
+
         updated.totalAmount = Number(
           (unitPrice * qty * discountFactor).toFixed(2)
         );
@@ -396,11 +403,11 @@ export default function CreateBill() {
             };
           }
 
-          // master or custom
           return {
             name: p.name,
             quantitySold: Number(p.quantitySold),
-            price: Number(p.price || p.pricePerUnit || 0),
+            price: Number(p.pricePerUnit || 0), // selling price per unit
+            costPrice: Number(p.costPrice || 0), // pack cost, backend divides by unitsPerPack
             discount: Number(p.discount || 0),
             gst: Number(p.gst || 0),
             batchNumber: p.batchNumber,
@@ -414,7 +421,7 @@ export default function CreateBill() {
       });
 
       alert("✅ Bill generated successfully!");
-      navigate("/billing");
+      navigate("/billing/all-bills");
     } catch (err) {
       console.error("Bill creation failed:", err);
       alert(err?.response?.data?.message || "Failed to create bill");
@@ -666,15 +673,20 @@ export default function CreateBill() {
 
       {/* PRODUCT TABLE - Option A: Clean & Simple */}
       {products.length > 0 && (
-        <div className="overflow-x-auto mb-6 border rounded-lg">
+        <div
+          className="overflow-x-auto mb-6 border rounded-lg"
+          style={{ maxHeight: "420px", overflowY: "auto" }}
+        >
           <table className="w-full text-sm border-collapse">
-            <thead className="bg-gray-100">
+            <thead className="bg-gray-100 sticky top-0 z-10">
               <tr>
                 <th className="p-2 text-left">Product</th>
                 <th className="p-2 text-left">Batch</th>
                 <th className="p-2 text-left">Expiry</th>
                 <th className="p-2 text-left">Units</th>
                 <th className="p-2 text-left">Packs</th>
+                <th className="p-2 text-left">Cost/Pack</th>
+                <th className="p-2 text-left">Cost/Unit</th>
                 <th className="p-2 text-left">MRP / Unit</th>
                 <th className="p-2 text-left">Disc%</th>
                 <th className="p-2 text-left">GST%</th>
@@ -733,11 +745,10 @@ export default function CreateBill() {
                         type="number"
                         min="0"
                         className="border rounded p-1 w-full text-center"
-                        value={p.quantitySold ?? ""}
-                        onChange={(e) => {
-                          const units = Number(e.target.value || 0);
-                          updateProductField(i, "quantitySold", units);
-                        }}
+                        value={p.quantitySold}
+                        onChange={(e) =>
+                          updateProductField(i, "quantitySold", e.target.value)
+                        }
                       />
                       {/* optional remaining hint */}
                       {p.remainingUnits !== undefined && (
@@ -760,13 +771,41 @@ export default function CreateBill() {
                           type="number"
                           min="0"
                           className="border rounded p-1 w-full text-center"
-                          value={p.packs ?? ""}
-                          onChange={(e) => {
-                            const val = Number(e.target.value || 0);
-                            updateProductField(i, "packs", val);
-                          }}
+                          value={p.packs}
+                          onChange={(e) =>
+                            updateProductField(i, "packs", e.target.value)
+                          }
                         />
                       )}
+                    </td>
+
+                    {/* Cost Price (per pack, editable only for custom/master) */}
+                    <td className="p-2 w-28">
+                      <input
+                        type="number"
+                        className="border rounded p-1 w-full text-center"
+                        value={p.costPrice || 0}
+                        onChange={(e) =>
+                          updateProductField(
+                            i,
+                            "costPrice",
+                            Number(e.target.value)
+                          )
+                        }
+                        disabled={p.isStock}
+                      />
+                    </td>
+
+                    {/* Cost per unit (display only) */}
+                    <td className="p-2 w-28 text-center">
+                      {p.unitsPerPack > 0
+                        ? Number(
+                            (
+                              Number(p.costPrice || 0) /
+                              Number(p.unitsPerPack || 1)
+                            ).toFixed(4)
+                          )
+                        : "0.0000"}
                     </td>
 
                     {/* Price per unit (read-only for stock, editable for custom/master) */}
@@ -791,13 +830,9 @@ export default function CreateBill() {
                       <input
                         type="number"
                         className="border rounded p-1 w-full text-center"
-                        value={p.discount ?? ""}
+                        value={p.discount}
                         onChange={(e) =>
-                          updateProductField(
-                            i,
-                            "discount",
-                            Number(e.target.value)
-                          )
+                          updateProductField(i, "discount", e.target.value)
                         }
                         disabled={isStock ? false : false}
                       />
@@ -808,9 +843,9 @@ export default function CreateBill() {
                       <input
                         type="number"
                         className="border rounded p-1 w-full text-center"
-                        value={p.gst ?? ""}
+                        value={p.gst}
                         onChange={(e) =>
-                          updateProductField(i, "gst", Number(e.target.value))
+                          updateProductField(i, "gst", e.target.value)
                         }
                         disabled={false}
                       />

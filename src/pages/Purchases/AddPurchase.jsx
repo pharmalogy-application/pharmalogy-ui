@@ -42,6 +42,11 @@ export default function AddPurchasePage() {
   const [hasMore, setHasMore] = useState(true);
   const observerRef = useRef(null);
 
+  // Autofill flags
+  const [autoDiscount, setAutoDiscount] = useState(false);
+  const [autoCGST, setAutoCGST] = useState(false);
+  const [autoSGST, setAutoSGST] = useState(false);
+
   useEffect(() => {
     const handleClick = (e) => {
       if (productRef.current && !productRef.current.contains(e.target)) {
@@ -86,18 +91,32 @@ export default function AddPurchasePage() {
       if (cancelSource.current) cancelSource.current.cancel();
       cancelSource.current = axios.CancelToken.source();
 
-      // Use the endpoint your backend exposes for product search
-      const res = await axios.get(`${API_BASE}/products/masterProducts`, {
-        params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
-        withCredentials: true,
-        cancelToken: cancelSource.current.token,
-      });
+      //  Fetch BOTH stock products + master catalogue (same as CreateBill.jsx)
+      const [stockRes, masterRes] = await Promise.all([
+        axios.get(`${API_BASE}/products`, {
+          params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
+          withCredentials: true,
+          cancelToken: cancelSource.current.token,
+        }),
+        axios.get(`${API_BASE}/products/masterProducts`, {
+          params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
+          withCredentials: true,
+          cancelToken: cancelSource.current.token,
+        }),
+      ]);
 
-      const list = res.data?.data || [];
-      const mapped = list.map((p) => ({ ...p, type: "stock" }));
+      const stock = stockRes.data?.data || [];
+      const master = masterRes.data?.data || [];
 
-      setProductResults((prev) => (fresh ? mapped : [...prev, ...mapped]));
-      setHasMore(list.length >= PAGE_SIZE);
+      // Tag each product
+      const combined = [
+        ...stock.map((p) => ({ ...p, type: "stock" })),
+        ...master.map((p) => ({ ...p, type: "master" })),
+      ];
+
+      setProductResults((prev) => (fresh ? combined : [...prev, ...combined]));
+
+      setHasMore(combined.length >= PAGE_SIZE);
       setProductDropdownOpen(true);
     } catch (err) {
       if (!axios.isCancel(err)) console.error("Product search failed:", err);
@@ -161,6 +180,7 @@ export default function AddPurchasePage() {
   };
 
   const addProductFromSearch = (p) => {
+    const isStock = p.type === "stock";
     // derive unitsPerPack from product pack or subUnits
     const unitsPerPack =
       Number(p.subUnits) ||
@@ -168,9 +188,7 @@ export default function AddPurchasePage() {
       Number((p.pack && String(p.pack).split("x")[1]) || 1);
 
     // packs purchased default: packsQuantity or 1
-    const packsQuantity = Number(
-      p.packsQuantity ?? p.stockPacks ?? p.stock ?? 1
-    );
+    const packsQuantity = isStock ? Number(p.stockPacks ?? p.stock ?? 1) : 1; // master items default 1
 
     // rate (cost per pack) prefer costPrice then rate
     const rate = Number(p.costPrice ?? p.rate ?? 0);
@@ -243,13 +261,11 @@ export default function AddPurchasePage() {
    * - pricePerUnit display = retailPrice / unitsPerPack (NOT sent)
    */
   const updateProductField = (index, field, value) => {
-    setProducts((prev) =>
-      prev.map((p, i) => {
+    setProducts((prev) => {
+      let updatedRows = prev.map((p, i) => {
         if (i !== index) return p;
-
         const updated = { ...p, [field]: value };
 
-        // Allow empty value without converting to zero
         const safe = (v) => (v === "" ? "" : Number(v));
 
         updated.qnty = safe(updated.qnty);
@@ -260,12 +276,10 @@ export default function AddPurchasePage() {
         updated.cgstPercent = safe(updated.cgstPercent);
         updated.sgstPercent = safe(updated.sgstPercent);
 
-        // Pack auto
         if (updated.unitsPerPack !== "") {
           updated.pack = `1x${updated.unitsPerPack}`;
         }
 
-        // Amount only compute when both values exist
         if (updated.qnty !== "" && updated.rate !== "") {
           updated.amount = Number((updated.qnty * updated.rate).toFixed(2));
         } else {
@@ -273,8 +287,35 @@ export default function AddPurchasePage() {
         }
 
         return updated;
-      })
-    );
+      });
+
+      // ------------------------------
+      // AUTO-FILL SYNC LOGIC
+      // ------------------------------
+
+      // if user edited row 0 → sync to all rows
+      if (index === 0) {
+        if (autoDiscount && field === "discountPercent") {
+          updatedRows = updatedRows.map((r, idx) =>
+            idx === 0
+              ? r
+              : { ...r, discountPercent: updatedRows[0].discountPercent }
+          );
+        }
+        if (autoCGST && field === "cgstPercent") {
+          updatedRows = updatedRows.map((r, idx) =>
+            idx === 0 ? r : { ...r, cgstPercent: updatedRows[0].cgstPercent }
+          );
+        }
+        if (autoSGST && field === "sgstPercent") {
+          updatedRows = updatedRows.map((r, idx) =>
+            idx === 0 ? r : { ...r, sgstPercent: updatedRows[0].sgstPercent }
+          );
+        }
+      }
+
+      return updatedRows;
+    });
   };
 
   const removeProduct = (index) =>
@@ -461,15 +502,34 @@ export default function AddPurchasePage() {
                   >
                     <div>
                       <div className="font-medium">{p.name}</div>
-                      <div className="text-xs text-gray-500">
-                        {p.pack ||
-                          (p.unitsPerPack ? `1 x ${p.unitsPerPack}` : "")}
+
+                      {p.type === "stock" ? (
+                        <div className="text-xs text-gray-500">
+                          {`${
+                            p.pack ||
+                            (p.unitsPerPack ? `1 x ${p.unitsPerPack}` : "")
+                          } | Batch: ${p.batchNumber || "N/A"} | MRP: ₹${
+                            p.price || "N/A"
+                          }`}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-gray-500">
+                          {`${p.short_composition1 || ""} ${
+                            p.short_composition2 || ""
+                          } | ${p.pack_size_label || ""}`}
+                        </div>
+                      )}
+                    </div>
+
+                    {p.type === "stock" ? (
+                      <div className="text-green-600 text-xs">
+                        In Stock (
+                        {p.remainingUnits ?? p.stockUnits ?? p.stock ?? 0}{" "}
+                        units)
                       </div>
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      In Stock:{" "}
-                      {p.remainingUnits ?? p.stockUnits ?? p.stock ?? 0} units
-                    </div>
+                    ) : (
+                      <div className="text-red-500 text-xs">Not in stock</div>
+                    )}
                   </div>
                 ))}
 
@@ -499,9 +559,12 @@ export default function AddPurchasePage() {
 
       {/* Products Table */}
       {products.length > 0 && (
-        <div className="mb-6 overflow-x-auto border rounded-lg">
+        <div
+          className="mb-6 overflow-x-auto border rounded-lg"
+          style={{ maxHeight: "420px", overflowY: "auto" }}
+        >
           <table className="w-full text-sm border-collapse">
-            <thead className="bg-gray-100 whitespace-nowrap">
+            <thead className="bg-gray-100 whitespace-nowrap sticky top-0 z-10">
               <tr>
                 <th className="p-2 text-left">Product</th>
                 <th className="p-2 text-left">HSN</th>
@@ -514,9 +577,65 @@ export default function AddPurchasePage() {
                 <th className="p-2 text-left">Rate/Pack</th>
                 <th className="p-2 text-left">MRP</th>
                 <th className="p-2 text-left">Unit ₹</th>
-                <th className="p-2 text-left">Disc%</th>
-                <th className="p-2 text-left">CGST%</th>
-                <th className="p-2 text-left">SGST%</th>
+                <th className="p-2 text-left">
+                  Disc%
+                  <input
+                    type="checkbox"
+                    className="ml-2"
+                    checked={autoDiscount}
+                    onChange={(e) => {
+                      setAutoDiscount(e.target.checked);
+
+                      // when enabling, immediately copy row0 → all
+                      if (e.target.checked && products.length > 0) {
+                        const first = products[0].discountPercent;
+                        setProducts((prev) =>
+                          prev.map((r, idx) =>
+                            idx === 0 ? r : { ...r, discountPercent: first }
+                          )
+                        );
+                      }
+                    }}
+                  />
+                </th>
+                <th className="p-2 text-left">
+                  CGST%
+                  <input
+                    type="checkbox"
+                    className="ml-2"
+                    checked={autoCGST}
+                    onChange={(e) => {
+                      setAutoCGST(e.target.checked);
+                      if (e.target.checked && products.length > 0) {
+                        const first = products[0].cgstPercent;
+                        setProducts((prev) =>
+                          prev.map((r, idx) =>
+                            idx === 0 ? r : { ...r, cgstPercent: first }
+                          )
+                        );
+                      }
+                    }}
+                  />
+                </th>
+                <th className="p-2 text-left">
+                  SGST%
+                  <input
+                    type="checkbox"
+                    className="ml-2"
+                    checked={autoSGST}
+                    onChange={(e) => {
+                      setAutoSGST(e.target.checked);
+                      if (e.target.checked && products.length > 0) {
+                        const first = products[0].sgstPercent;
+                        setProducts((prev) =>
+                          prev.map((r, idx) =>
+                            idx === 0 ? r : { ...r, sgstPercent: first }
+                          )
+                        );
+                      }
+                    }}
+                  />
+                </th>
                 <th className="p-2 text-left">Expiry</th>
                 <th className="p-2 text-right">Amount</th>
                 <th className="p-2 text-center">X</th>
