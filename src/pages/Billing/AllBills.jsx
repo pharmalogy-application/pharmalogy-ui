@@ -25,6 +25,13 @@ const AllBills = () => {
   const [selectedBill, setSelectedBill] = useState(null);
   const [editBillId, setEditBillId] = useState(null);
   const [editData, setEditData] = useState({});
+  const [showCustom, setShowCustom] = useState(false);
+
+  const [profitLoss, setProfitLoss] = useState({
+    totalRevenue: 0,
+    totalCost: 0,
+    totalProfit: 0,
+  });
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -54,9 +61,28 @@ const AllBills = () => {
     [limit]
   );
 
+  const fetchProfitLoss = async (startDate, endDate) => {
+    try {
+      const { data } = await axios.get(`${API_BASE}/bills/profit-loss`, {
+        params: { startDate, endDate },
+        withCredentials: true,
+      });
+
+      setProfitLoss((prev) => ({
+        ...prev,
+        totalRevenue: data.totalRevenue || 0,
+        totalCost: data.totalCost || 0,
+        totalProfit: data.totalProfit || 0,
+      }));
+    } catch (err) {
+      console.error("Failed to fetch profit loss:", err);
+    }
+  };
+
   // Initial load
   useEffect(() => {
     fetchBills(1, "");
+    fetchProfitLoss();
   }, [fetchBills]);
 
   // Debounced search
@@ -261,6 +287,126 @@ const AllBills = () => {
         </div>
       ) : (
         <>
+          {/* PROFIT LOSS SUMMARY */}
+          {/* PROFIT LOSS SUMMARY + FILTERS */}
+          {/* PROFIT LOSS SUMMARY + MODERN FILTER UI */}
+          <div className="mt-6 p-4 border rounded-xl bg-white shadow-md">
+            <div className="flex items-center justify-between">
+              <div className="text-lg font-bold text-brand-700">
+                Profit / Loss Summary
+              </div>
+
+              {/* MODE SWITCH */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    const today = new Date().toISOString().split("T")[0];
+                    setShowCustom(false);
+                    fetchProfitLoss(today, today);
+                  }}
+                  className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
+                    !showCustom
+                      ? "bg-brand-600 text-white shadow"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Today
+                </button>
+
+                <button
+                  onClick={() => setShowCustom((prev) => !prev)}
+                  className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
+                    showCustom
+                      ? "bg-brand-600 text-white shadow"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  Custom
+                </button>
+              </div>
+            </div>
+
+            {/* ANIMATED COLLAPSIBLE DATE UI */}
+            <div
+              className={`transition-all duration-300 overflow-hidden ${
+                showCustom ? "max-h-40 mt-4" : "max-h-0"
+              }`}
+            >
+              <div className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border mt-3">
+                <input
+                  type="date"
+                  className="border rounded p-2 text-sm flex-1"
+                  value={profitLoss.startDate || ""}
+                  onChange={(e) =>
+                    setProfitLoss((prev) => ({
+                      ...prev,
+                      startDate: e.target.value,
+                    }))
+                  }
+                />
+                <span className="font-medium text-gray-500">to</span>
+                <input
+                  type="date"
+                  className="border rounded p-2 text-sm flex-1"
+                  value={profitLoss.endDate || ""}
+                  onChange={(e) =>
+                    setProfitLoss((prev) => ({
+                      ...prev,
+                      endDate: e.target.value,
+                    }))
+                  }
+                />
+
+                <button
+                  onClick={() =>
+                    fetchProfitLoss(profitLoss.startDate, profitLoss.endDate)
+                  }
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                >
+                  Apply
+                </button>
+
+                <button
+                  onClick={() => {
+                    setProfitLoss({
+                      startDate: "",
+                      endDate: "",
+                      totalRevenue: 0,
+                      totalCost: 0,
+                      totalProfit: 0,
+                    });
+                    setShowCustom(false);
+                    fetchProfitLoss();
+                  }}
+                  className="px-4 py-2 bg-gray-200 text-sm rounded-lg hover:bg-gray-300"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            {/* SUMMARY VALUES */}
+            <div className="flex gap-10 mt-4 text-sm font-semibold">
+              <div className="text-blue-700">
+                Revenue: ₹ {profitLoss.totalRevenue.toFixed(2)}
+              </div>
+              <div className="text-orange-700">
+                Cost: ₹ {profitLoss.totalCost.toFixed(2)}
+              </div>
+              <div
+                className={`${
+                  profitLoss.totalProfit > 0
+                    ? "text-green-600"
+                    : profitLoss.totalProfit < 0
+                    ? "text-red-600"
+                    : "text-gray-600"
+                }`}
+              >
+                Profit: ₹ {profitLoss.totalProfit.toFixed(2)}
+              </div>
+            </div>
+          </div>
+
           <div className="overflow-x-auto mt-6 w-full">
             <table className="w-full border-collapse table-auto">
               <thead className="bg-brand-100">
@@ -271,6 +417,8 @@ const AllBills = () => {
                   <th className="p-3 text-left">Payment Mode</th>
                   <th className="p-3 text-left">Created</th>
                   <th className="p-3 text-left">Total</th>
+                  <th className="p-3 text-left">Profit</th>
+
                   <th className="p-3 text-left">Actions</th>
                 </tr>
               </thead>
@@ -311,6 +459,16 @@ const AllBills = () => {
                           <td className="p-3 font-semibold">
                             ₹{Number(bill.totalAmount || 0).toFixed(2)}
                           </td>
+                          <td
+                            className={`p-3 font-semibold ${
+                              Number(bill.totalProfit) > 0
+                                ? "text-green-600"
+                                : "text-red-600"
+                            }`}
+                          >
+                            ₹{Number(bill.totalProfit || 0).toFixed(2)}
+                          </td>
+
                           <td className="p-3 flex gap-2">
                             <button
                               onClick={(e) => {
@@ -339,7 +497,7 @@ const AllBills = () => {
                           <>
                             <tr>
                               <td
-                                colSpan="7"
+                                colSpan="10"
                                 className="bg-gray-50 border border-t-0 rounded-b-lg shadow-inner p-4"
                               >
                                 {isEditing && (

@@ -1,5 +1,5 @@
 // src/pages/Dashboard/Dashboard.jsx
-import React from "react";
+import React, { useEffect } from "react";
 import {
   HiTrendingUp,
   HiUserGroup,
@@ -153,7 +153,7 @@ const salesData = {
   labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"],
   datasets: [
     {
-      label: "Sales ($)",
+      label: "Sales (₹)",
       data: [1200, 1900, 1700, 2200, 2000, 2500, 2800],
       borderColor: "#7C3AED",
       backgroundColor: "rgba(124, 58, 237, 0.2)",
@@ -171,12 +171,12 @@ const profitData = {
   labels: ["Q1", "Q2", "Q3", "Q4"],
   datasets: [
     {
-      label: "Revenue ($)",
+      label: "Revenue (₹)",
       data: [12000, 15000, 14000, 17000],
       backgroundColor: "#7C3AED",
     },
     {
-      label: "Profit ($)",
+      label: "Profit (₹)",
       data: [4000, 6000, 5000, 7000],
       backgroundColor: "#34D399",
     },
@@ -209,6 +209,21 @@ const Dashboard = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const user = useSelector((state) => state.authentication.logInUserDetails);
+
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        await axios.get("/api/auth/check-session");
+      } catch (err) {
+        if (err.response?.status === 401) {
+          dispatch(logout());
+          navigate("/login");
+        }
+      }
+    };
+
+    checkSession();
+  }, [dispatch, navigate]);
 
   const handleLogout = async () => {
     try {
@@ -250,7 +265,7 @@ const Dashboard = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           title="Revenue"
-          value="$12,480"
+          value="₹12,480"
           icon={HiCash}
           trend="+8.3% this week"
           color="green"

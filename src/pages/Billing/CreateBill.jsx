@@ -315,25 +315,19 @@ export default function CreateBill() {
 
         const updated = { ...p, [field]: rawValue };
 
-        // Convert to numbers ONLY for calculations — use 0 if empty
         const qty = Number(updated.quantitySold || 0);
         const unitPrice = Number(updated.pricePerUnit || 0);
         const discount = Number(updated.discount || 0);
-
         const discountFactor = 1 - discount / 100;
 
-        // --- Calculate cost price per unit (display-only) ---
-        // --- Recalculate unitsPerPack when quantitySold or packs update ---
+        // Recalculate unitsPerPack if needed
         if (field === "quantitySold" || field === "packs") {
           const qty = Number(updated.quantitySold || 0);
           const packs = Number(updated.packs || 1);
-
-          if (packs > 0) {
-            updated.unitsPerPack = qty / packs; // ✔ derive units per pack automatically
-          }
+          if (packs > 0) updated.unitsPerPack = qty / packs;
         }
 
-        // --- Calculate cost price per unit (display-only) ---
+        // Recalculate cost per unit
         if (
           field === "unitsPerPack" ||
           field === "costPrice" ||
@@ -346,6 +340,7 @@ export default function CreateBill() {
             units > 0 ? Number((cost / units).toFixed(4)) : 0;
         }
 
+        // 🔥 Recalculate Total based on discount changes
         updated.totalAmount = Number(
           (unitPrice * qty * discountFactor).toFixed(2)
         );
@@ -403,11 +398,21 @@ export default function CreateBill() {
             };
           }
 
+          // ⬇⬇ REPLACE THIS CUSTOM/Master RETURN WITH THE FIXED VERSION
           return {
             name: p.name,
             quantitySold: Number(p.quantitySold),
-            price: Number(p.pricePerUnit || 0), // selling price per unit
-            costPrice: Number(p.costPrice || 0), // pack cost, backend divides by unitsPerPack
+
+            // selling price per unit
+            pricePerUnit: Number(p.pricePerUnit || 0),
+
+            // cost price per unit (correct from frontend)
+            costPricePerUnit: Number(
+              (Number(p.costPrice || 0) / Number(p.unitsPerPack || 1)).toFixed(
+                4
+              )
+            ),
+
             discount: Number(p.discount || 0),
             gst: Number(p.gst || 0),
             batchNumber: p.batchNumber,
@@ -429,6 +434,27 @@ export default function CreateBill() {
       setCreating(false);
     }
   };
+
+  const computeProfit = () => {
+    return products.reduce((total, p) => {
+      const qty = Number(p.quantitySold || 0);
+
+      // Selling price AFTER discount
+      const discount = Number(p.discount || 0);
+      const discountFactor = 1 - discount / 100;
+      const sell = Number(p.pricePerUnit || 0) * discountFactor;
+
+      // Cost per unit
+      const cost = Number(
+        (Number(p.costPrice || 0) / Number(p.unitsPerPack || 1)).toFixed(4)
+      );
+
+      const lineProfit = (sell - cost) * qty;
+      return total + lineProfit;
+    }, 0);
+  };
+
+  const totalProfit = computeProfit();
 
   /* ---------------- UI ---------------- */
   return (
@@ -974,11 +1000,24 @@ export default function CreateBill() {
               }
               onChange={(e) => {
                 const val = e.target.value;
-                setOverrideTotal(val); // user overrides total
+                setOverrideTotal(val);
               }}
               disabled
             />
             <span className="absolute top-2 left-2 text-lg">₹</span>
+          </div>
+
+          {/* LIVE PROFIT DISPLAY */}
+          <div
+            className={`mt-1 font-semibold text-sm ${
+              totalProfit > 0
+                ? "text-green-600"
+                : totalProfit < 0
+                ? "text-red-600 font-bold"
+                : "text-gray-600"
+            }`}
+          >
+            Profit: ₹ {totalProfit.toFixed(2)}
           </div>
         </div>
       </div>
