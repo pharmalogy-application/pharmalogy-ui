@@ -29,7 +29,7 @@ import {
 import { Line, Bar, Doughnut } from "react-chartjs-2";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import { BiLogOut } from "react-icons/bi";
 
 // Register chart.js components

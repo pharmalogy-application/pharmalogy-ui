@@ -1,5 +1,5 @@
 import { useState } from "react";
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import { BiUpload } from "react-icons/bi";
 
 // now include extra fields like manufacturerName, pack, scheme, cgst, sgst, discount

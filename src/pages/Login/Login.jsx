@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import { useDispatch } from "react-redux";
 import { useNavigate, Link } from "react-router-dom";
 import { setUser } from "../../store";
 import { useIconBrand } from "../../assets";
+import { ping } from "../../components";
 
 const Login = () => {
   const dispatch = useDispatch();
@@ -30,6 +31,7 @@ const Login = () => {
         localStorage.setItem("logInUserDetails", JSON.stringify(userData));
         dispatch(setUser(userData));
         navigate("/");
+        ping.success("Logged in Successfully");
       }
     } catch (err) {
       setError(err.response?.data?.message || "Login failed");

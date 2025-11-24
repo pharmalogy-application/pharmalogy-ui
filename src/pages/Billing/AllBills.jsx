@@ -1,5 +1,5 @@
 // src/pages/Billing/AllBills.jsx
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import React, { useEffect, useState, useCallback } from "react";
 import {
   BiChevronDown,
@@ -529,10 +529,11 @@ const AllBills = () => {
                                         <th className="p-2 text-left">
                                           Qty Sold
                                         </th>
+                                        <th className="p-2 text-left">Rate</th>
                                         <th className="p-2 text-left">
-                                          Unit Price
+                                          Unit MRP
                                         </th>
-                                        <th className="p-2 text-left">Price</th>
+                                        <th className="p-2 text-left">MRP</th>
                                         <th className="p-2 text-left">Disc%</th>
                                         <th className="p-2 text-left">GST%</th>
                                         <th className="p-2 text-left">Batch</th>
@@ -673,6 +674,14 @@ const AllBills = () => {
                                               <td className="p-2">
                                                 ₹
                                                 {Number(
+                                                  p.product.costPrice ?? 0
+                                                ).toFixed(2) *
+                                                  Number(p.quantitySold)}
+                                              </td>
+
+                                              <td className="p-2">
+                                                ₹
+                                                {Number(
                                                   p.price ??
                                                     p.unitPrice ??
                                                     p.product?.price ??
@@ -680,6 +689,7 @@ const AllBills = () => {
                                                     0
                                                 ).toFixed(2)}
                                               </td>
+
                                               <td className="p-2">
                                                 ₹
                                                 {(

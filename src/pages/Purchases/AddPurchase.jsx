@@ -1,6 +1,6 @@
 // src/pages/Purchases/AddPurchase.jsx
 import React, { useEffect, useRef, useState } from "react";
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import {
   BiSearch,
   BiArrowFromRight,
@@ -10,6 +10,7 @@ import {
   BiX,
 } from "react-icons/bi";
 import { useNavigate } from "react-router-dom";
+import { ping } from "../../components";
 
 const API_BASE = "/api";
 const PAGE_SIZE = 12;
@@ -17,6 +18,10 @@ const PACK_TYPE_OPTIONS = ["Strip", "Bottle", "Tube", "Box", "Packet", "Unit"];
 
 export default function AddPurchasePage() {
   const navigate = useNavigate();
+
+  const DRAFT_KEY = "purchase_draft";
+  const restoredRef = useRef(false);
+  const confirmShownRef = useRef(false);
 
   /* ---------------- bill metadata ---------------- */
   const [bill, setBill] = useState({
@@ -88,38 +93,37 @@ export default function AddPurchasePage() {
 
     try {
       setLoadingProduct(true);
-      if (cancelSource.current) cancelSource.current.cancel();
-      cancelSource.current = axios.CancelToken.source();
 
-      //  Fetch BOTH stock products + master catalogue (same as CreateBill.jsx)
+      //  create abort controller for cancellation
+      if (cancelSource.current) cancelSource.current.abort();
+      cancelSource.current = new AbortController();
+
       const [stockRes, masterRes] = await Promise.all([
         axios.get(`${API_BASE}/products`, {
           params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
-          withCredentials: true,
-          cancelToken: cancelSource.current.token,
+          signal: cancelSource.current.signal,
         }),
         axios.get(`${API_BASE}/products/masterProducts`, {
           params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
-          withCredentials: true,
-          cancelToken: cancelSource.current.token,
+          signal: cancelSource.current.signal,
         }),
       ]);
 
       const stock = stockRes.data?.data || [];
       const master = masterRes.data?.data || [];
 
-      // Tag each product
       const combined = [
         ...stock.map((p) => ({ ...p, type: "stock" })),
         ...master.map((p) => ({ ...p, type: "master" })),
       ];
 
       setProductResults((prev) => (fresh ? combined : [...prev, ...combined]));
-
       setHasMore(combined.length >= PAGE_SIZE);
       setProductDropdownOpen(true);
     } catch (err) {
-      if (!axios.isCancel(err)) console.error("Product search failed:", err);
+      if (err.name !== "AbortError") {
+        console.error("Product search failed:", err);
+      }
     } finally {
       setLoadingProduct(false);
     }
@@ -143,6 +147,50 @@ export default function AddPurchasePage() {
   useEffect(() => {
     if (page > 1) fetchProducts(page);
   }, [page]); // eslint-disable-line
+
+  //drafting useEffects
+
+  // Restore draft on mount
+  useEffect(() => {
+    if (confirmShownRef.current) return;
+    confirmShownRef.current = true;
+
+    const draft = localStorage.getItem(DRAFT_KEY);
+    if (!draft) return;
+
+    const parsed = JSON.parse(draft);
+
+    const shouldRestore = window.confirm(
+      "You have an unsaved purchase in progress. Restore it?"
+    );
+
+    if (shouldRestore) {
+      restoredRef.current = true;
+      setBill(parsed.bill || {});
+      setProducts(parsed.products || []);
+    } else {
+      localStorage.removeItem(DRAFT_KEY);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (restoredRef.current) {
+      restoredRef.current = false;
+      return; // skip first save after restore
+    }
+
+    if (products.length === 0 && !bill.supplierName) return;
+
+    const draft = { bill, products };
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  }, [bill, products]);
+
+  useEffect(() => {
+    return () => {
+      const draft = localStorage.getItem(DRAFT_KEY);
+      if (draft) ping.success("Your progress was saved locally ✅");
+    };
+  }, []);
 
   /* ---------------- product row helpers ---------------- */
 
@@ -382,6 +430,7 @@ export default function AddPurchasePage() {
       });
 
       alert("✅ Purchase added successfully!");
+      localStorage.removeItem(DRAFT_KEY);
       navigate("/purchases/all");
     } catch (err) {
       console.error("Failed to save purchase:", err);

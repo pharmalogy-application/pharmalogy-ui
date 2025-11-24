@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import { useEffect, useState } from "react";
 import AddProductForm from "./components/AddProductForm";
 import AllProducts from "./components/AllProducts";

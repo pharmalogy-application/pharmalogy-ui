@@ -12,6 +12,7 @@ import CreateBill from "../pages/Billing/CreateBill";
 import AddProductPage from "../pages/Products/components/AddProductFormPage";
 import AllPurchases from "../pages/Purchases/AllPurchases";
 import AddPurchasePage from "../pages/Purchases/AddPurchase";
+import SessionGuard from "../components/SessionGuard/SessionGuard";
 
 const appRoutes = [
   { path: "/", label: "Dashboard", icon: HiHome, element: <Dashboard /> },
@@ -19,39 +20,63 @@ const appRoutes = [
     path: "/inventory",
     label: "Inventory",
     icon: HiInformationCircle,
-    element: <AddProductPage />,
+    element: (
+      <SessionGuard>
+        <AddProductPage />,
+      </SessionGuard>
+    ),
   },
   {
     path: "/inventory/all",
     label: "All Products",
     icon: HiInformationCircle,
-    element: <Products />,
+    element: (
+      <SessionGuard>
+        <Products />
+      </SessionGuard>
+    ),
     hidden: true,
   },
   {
     path: "/purchases",
     label: "Purchases",
     icon: HiShoppingBag,
-    element: <AddPurchasePage />,
+    element: (
+      <SessionGuard>
+        <AddPurchasePage />,
+      </SessionGuard>
+    ),
   },
   {
     path: "/purchases/all",
     label: "All Purchases",
     icon: HiShoppingBag,
-    element: <AllPurchases />,
+    element: (
+      <SessionGuard>
+        <AllPurchases />
+      </SessionGuard>
+    ),
     hidden: true,
   },
   {
     path: "/billing",
     label: "Billing",
     icon: HiCreditCard,
-    element: <CreateBill />,
+    element: (
+      <SessionGuard>
+        <CreateBill />
+      </SessionGuard>
+    ),
   },
   {
     path: "/billing/all-bills",
     label: "All Bills",
     icon: HiCreditCard,
-    element: <AllBills />,
+    element: (
+      <SessionGuard>
+        <AllBills />
+      </SessionGuard>
+    ),
     hidden: true,
   },
   { path: "/users", label: "Users", icon: HiUsers, element: <Users /> },
@@ -59,7 +84,11 @@ const appRoutes = [
     path: "/settings",
     label: "Settings",
     icon: HiCog6Tooth,
-    element: <Settings />,
+    element: (
+      <SessionGuard>
+        <Settings />
+      </SessionGuard>
+    ),
   },
 ];
 

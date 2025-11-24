@@ -1,5 +1,5 @@
 // src/pages/Purchases/AllPurchases.jsx
-import axios from "axios";
+import axios from "../../api/axiosInstance";
 import React, { Fragment, useCallback, useEffect, useState } from "react";
 import {
   BiChevronDown,

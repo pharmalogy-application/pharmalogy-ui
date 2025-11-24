@@ -1,6 +1,7 @@
 // src/pages/Billing/CreateBill.jsx
 import { useState, useEffect, useRef } from "react";
-import axios from "axios";
+import axiosInstance from "../../api/axiosInstance";
+import axios from "axios"; // for CancelToken
 import {
   BiSearch,
   BiX,
@@ -9,6 +10,7 @@ import {
   BiPlusCircle,
 } from "react-icons/bi";
 import { useNavigate } from "react-router-dom";
+import { ping } from "../../components";
 
 const API_BASE = "/api";
 const PAGE_SIZE = 10;
@@ -53,6 +55,40 @@ export default function CreateBill() {
 
   const [overrideTotal, setOverrideTotal] = useState("");
 
+  //drafting the progress
+
+  const restoredRef = useRef(false);
+
+  /* ---------------- Restore draft on mount ---------------- */
+  const confirmShownRef = useRef(false);
+
+  useEffect(() => {
+    if (confirmShownRef.current) return; // block second call
+    confirmShownRef.current = true;
+
+    const draft = localStorage.getItem("billing_draft");
+    if (!draft) return;
+
+    const parsed = JSON.parse(draft);
+
+    const shouldRestore = window.confirm(
+      "You have an unsaved bill in progress. Restore it?"
+    );
+
+    if (shouldRestore) {
+      restoredRef.current = true;
+      setSelectedCustomer(parsed.selectedCustomer || null);
+      setProducts(parsed.products || []);
+      setPaymentMode(parsed.paymentMode || "Cash");
+      setPrescribingDoctor(parsed.prescribingDoctor || "");
+      setBillingDate(
+        parsed.billingDate || new Date().toISOString().split("T")[0]
+      );
+    } else {
+      localStorage.removeItem("billing_draft");
+    }
+  }, []);
+
   /* ---------------- Click outside to close ---------------- */
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -64,6 +100,29 @@ export default function CreateBill() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  //Drafting the progress-
+
+  useEffect(() => {
+    // Skip first save after restore
+    if (restoredRef.current) {
+      restoredRef.current = false;
+      return;
+    }
+
+    // Avoid saving empty draft initially
+    if (products.length === 0 && !selectedCustomer) return;
+
+    const draft = {
+      selectedCustomer,
+      products,
+      paymentMode,
+      prescribingDoctor,
+      billingDate,
+    };
+
+    localStorage.setItem("billing_draft", JSON.stringify(draft));
+  }, [selectedCustomer, products, paymentMode, prescribingDoctor, billingDate]);
 
   /* ---------------- Customer search (infinite scroll) ---------------- */
   useEffect(() => {
@@ -93,7 +152,7 @@ export default function CreateBill() {
       if (customerCancelSource.current) customerCancelSource.current.cancel();
       customerCancelSource.current = axios.CancelToken.source();
 
-      const { data } = await axios.get(`${API_BASE}/customers`, {
+      const { data } = await axiosInstance.get(`${API_BASE}/customers`, {
         params: {
           name: customerSearch,
           page: pageToFetch,
@@ -175,12 +234,12 @@ export default function CreateBill() {
       cancelSource.current = axios.CancelToken.source();
 
       const [stockRes, masterRes] = await Promise.all([
-        axios.get(`${API_BASE}/products`, {
+        axiosInstance.get(`${API_BASE}/products`, {
           params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
           withCredentials: true,
           cancelToken: cancelSource.current.token,
         }),
-        axios.get(`${API_BASE}/products/masterProducts`, {
+        axiosInstance.get(`${API_BASE}/products/masterProducts`, {
           params: { name: productSearch, page: pageToFetch, limit: PAGE_SIZE },
           withCredentials: true,
           cancelToken: cancelSource.current.token,
@@ -421,11 +480,12 @@ export default function CreateBill() {
         }),
       };
 
-      await axios.post(`${API_BASE}/bills/generate`, payload, {
+      await axiosInstance.post(`${API_BASE}/bills/generate`, payload, {
         withCredentials: true,
       });
 
       alert("✅ Bill generated successfully!");
+      localStorage.removeItem("billing_draft");
       navigate("/billing/all-bills");
     } catch (err) {
       console.error("Bill creation failed:", err);
@@ -455,6 +515,13 @@ export default function CreateBill() {
   };
 
   const totalProfit = computeProfit();
+
+  useEffect(() => {
+    return () => {
+      const draft = localStorage.getItem("billing_draft");
+      if (draft) ping.success("Your progress was saved locally ✅");
+    };
+  }, []);
 
   /* ---------------- UI ---------------- */
   return (

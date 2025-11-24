@@ -1,5 +1,5 @@
 // src/pages/components/AddProductForm.jsx
-import axios from "axios";
+import axios from "../../../api/axiosInstance";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { UploadButton } from "../../../lib/utils/uploadthing";
 import { BiUpload } from "react-icons/bi";

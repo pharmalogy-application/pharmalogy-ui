@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import axios from "../../../api/axiosInstance";
 import { BiSearch, BiLoaderAlt, BiArrowFromRight } from "react-icons/bi";
 
 const API_BASE = "/api";
