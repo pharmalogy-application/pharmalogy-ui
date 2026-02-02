@@ -380,7 +380,11 @@ export default function CreateBill() {
         const discountFactor = 1 - discount / 100;
 
         // Recalculate unitsPerPack if needed
-        if (field === "quantitySold" || field === "packs") {
+        // Recalculate unitsPerPack ONLY for non-stock products
+        if (
+          !updated.isStock &&
+          (field === "quantitySold" || field === "packs")
+        ) {
           const qty = Number(updated.quantitySold || 0);
           const packs = Number(updated.packs || 1);
           if (packs > 0) updated.unitsPerPack = qty / packs;

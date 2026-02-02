@@ -542,14 +542,17 @@ const AllBills = () => {
                                         </th>
                                       </tr>
                                     </thead>
+
                                     <tbody>
                                       {(data.products || []).map((p, i) => (
                                         <tr
                                           key={i}
                                           className="border-b text-sm hover:bg-gray-50"
                                         >
+                                          {/* ===================== EDIT MODE ===================== */}
                                           {isEditing ? (
                                             <>
+                                              {/* Product */}
                                               <td className="p-2">
                                                 <input
                                                   className="border rounded p-1 w-full"
@@ -564,6 +567,7 @@ const AllBills = () => {
                                                 />
                                               </td>
 
+                                              {/* Qty Sold */}
                                               <td className="p-2 w-20">
                                                 <input
                                                   type="number"
@@ -579,6 +583,7 @@ const AllBills = () => {
                                                 />
                                               </td>
 
+                                              {/* Rate */}
                                               <td className="p-2 w-24">
                                                 <input
                                                   type="number"
@@ -594,14 +599,24 @@ const AllBills = () => {
                                                 />
                                               </td>
 
-                                              <td className="p-2 w-24">
+                                              {/* Unit MRP */}
+                                              <td className="p-2">
+                                                ₹
+                                                {Number(p.price || 0).toFixed(
+                                                  2
+                                                )}
+                                              </td>
+
+                                              {/* MRP */}
+                                              <td className="p-2">
                                                 ₹
                                                 {(
-                                                  (p.price || 0) *
-                                                  (p.quantitySold || 0)
+                                                  Number(p.price || 0) *
+                                                  Number(p.quantitySold || 0)
                                                 ).toFixed(2)}
                                               </td>
 
+                                              {/* Disc */}
                                               <td className="p-2 w-20">
                                                 <input
                                                   type="number"
@@ -617,6 +632,7 @@ const AllBills = () => {
                                                 />
                                               </td>
 
+                                              {/* GST */}
                                               <td className="p-2 w-20">
                                                 <input
                                                   type="number"
@@ -632,6 +648,7 @@ const AllBills = () => {
                                                 />
                                               </td>
 
+                                              {/* Batch */}
                                               <td className="p-2">
                                                 <input
                                                   className="border rounded p-1 w-full"
@@ -646,6 +663,7 @@ const AllBills = () => {
                                                 />
                                               </td>
 
+                                              {/* Expiry */}
                                               <td className="p-2">
                                                 <input
                                                   type="date"
@@ -662,31 +680,29 @@ const AllBills = () => {
                                               </td>
                                             </>
                                           ) : (
+                                            /* ===================== VIEW MODE ===================== */
                                             <>
                                               <td className="p-2">
                                                 {p.name ||
                                                   p.product?.name ||
                                                   "-"}
                                               </td>
+
                                               <td className="p-2">
                                                 {p.quantitySold} Units
-                                              </td>
-                                              <td className="p-2">
-                                                ₹
-                                                {Number(
-                                                  p.product.costPrice ?? 0
-                                                ).toFixed(2) *
-                                                  Number(p.quantitySold)}
                                               </td>
 
                                               <td className="p-2">
                                                 ₹
                                                 {Number(
-                                                  p.price ??
-                                                    p.unitPrice ??
-                                                    p.product?.price ??
-                                                    p.product?.pricePerUnit ??
-                                                    0
+                                                  p.price ?? p.unitPrice ?? 0
+                                                ).toFixed(2)}
+                                              </td>
+
+                                              <td className="p-2">
+                                                ₹
+                                                {Number(
+                                                  p.price ?? p.unitPrice ?? 0
                                                 ).toFixed(2)}
                                               </td>
 
@@ -699,15 +715,22 @@ const AllBills = () => {
                                                     0) * (p.quantitySold || 0)
                                                 ).toFixed(2)}
                                               </td>
+
                                               <td className="p-2">
-                                                {p?.product?.discount ?? 0}%
+                                                {p.discount ??
+                                                  p.product?.discount ??
+                                                  0}
+                                                %
                                               </td>
+
                                               <td className="p-2">
-                                                {p?.product?.gst ?? 0}%
+                                                {p.gst ?? p.product?.gst ?? 0}%
                                               </td>
+
                                               <td className="p-2">
-                                                {p?.product?.batchNumber ?? "-"}
+                                                {p.batchNumber ?? "-"}
                                               </td>
+
                                               <td className="p-2">
                                                 {p.expiryDate
                                                   ? new Date(
