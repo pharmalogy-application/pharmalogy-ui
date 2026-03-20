@@ -13,7 +13,7 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: dev,
-        changeOrigin: true,
+        // changeOrigin: true,
         secure: false,
       },
     },
