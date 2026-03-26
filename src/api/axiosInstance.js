@@ -5,7 +5,7 @@ import { ping } from "../components";
 export const history = UNSAFE_createBrowserHistory();
 
 const instance = axios.create({
-  baseURL: "https://pharmacy-inventory-io79.onrender.com",
+  baseURL: "",
   withCredentials: true,
 });
 
